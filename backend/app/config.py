@@ -1,4 +1,5 @@
 from pathlib import Path
+from typing import Literal
 
 from pydantic import Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -8,7 +9,7 @@ PROJECT_ROOT = Path(__file__).resolve().parents[2]
 
 
 def local_database_url() -> str:
-    return URL.create("sqlite", database=str(PROJECT_ROOT / "operations.db")).render_as_string()
+    return URL.create("sqlite", database=str(PROJECT_ROOT / "sales.db")).render_as_string()
 
 
 class Settings(BaseSettings):
@@ -17,8 +18,9 @@ class Settings(BaseSettings):
     )
 
     database_url: str = Field(default_factory=local_database_url)
+    llm_provider: Literal["groq"] = "groq"
     groq_api_key: SecretStr | None = None
-    groq_model: str = Field(default="openai/gpt-oss-20b", min_length=1)
+    groq_model: str = Field(default="openai/gpt-oss-20b", min_length=1, max_length=128)
 
     @field_validator("database_url")
     @classmethod

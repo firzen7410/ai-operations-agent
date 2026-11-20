@@ -80,6 +80,9 @@ export function OrdersPage() {
         </form>
         {loading && <p role="status">載入訂單中…</p>}
         {(filterError || error) && <p className="error" role="alert">{filterError || error}</p>}
+        <div role="status">
+          {data && <p className="order-result-count">符合條件的訂單共 <strong>{data.total.toLocaleString('zh-TW')} 筆</strong></p>}
+        </div>
         {data && (
           <>
             <div className="table-wrap">
@@ -97,7 +100,7 @@ export function OrdersPage() {
                 </tbody>
               </table>
             </div>
-            <Pagination page={data} onChange={(next) => { setOffset(next); setSelected(null) }} />
+            <Pagination page={data} showTotal={false} onChange={(next) => { setOffset(next); setSelected(null) }} />
           </>
         )}
       </section>

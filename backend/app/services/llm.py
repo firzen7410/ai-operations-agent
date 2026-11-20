@@ -1,7 +1,9 @@
 from typing import Any, Literal, Protocol
 
 import httpx
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, ValidationError, field_validator
+
+from backend.app.config import Settings
 
 CHAT_COMPLETIONS_URL = "https://api.groq.com/openai/v1/chat/completions"
 DEFAULT_MODEL = "openai/gpt-oss-20b"
@@ -23,9 +25,16 @@ class ToolCall(BaseModel):
     function: ToolFunction
 
 
+class TokenUsage(BaseModel):
+    prompt_tokens: int = Field(ge=0)
+    completion_tokens: int = Field(ge=0)
+    total_tokens: int = Field(ge=0)
+
+
 class AssistantReply(BaseModel):
     content: str | None = None
     tool_calls: list[ToolCall] = Field(default_factory=list)
+    usage: TokenUsage | None = Field(default=None, exclude=True)
 
     @field_validator("tool_calls", mode="before")
     @classmethod
@@ -43,6 +52,8 @@ class LlmProvider(Protocol):
 
 
 class GroqProvider:
+    name = "groq"
+
     def __init__(self, client: httpx.Client, api_key: str, model: str = DEFAULT_MODEL):
         self.client = client
         self.api_key = api_key.strip()
@@ -80,10 +91,22 @@ class GroqProvider:
             raise LlmError("Groq API 連線失敗或逾時。") from None
 
         try:
-            choice = response.json()["choices"][0]
+            data = response.json()
+            choice = data["choices"][0]
             reply = AssistantReply.model_validate(choice["message"])
         except (ValueError, KeyError, IndexError, TypeError):
             raise LlmError("Groq API 回傳了無法解析的回覆。") from None
         if choice.get("finish_reason") in {"length", "content_filter"}:
             raise LlmError("Groq API 未能完成回覆。")
+        try:
+            reply.usage = TokenUsage.model_validate(data["usage"])
+        except (KeyError, ValidationError):
+            reply.usage = None
         return reply
+
+
+def build_provider(settings: Settings, client: httpx.Client) -> LlmProvider:
+    if settings.llm_provider == "groq":
+        key = settings.groq_api_key.get_secret_value() if settings.groq_api_key else ""
+        return GroqProvider(client, key, settings.groq_model)
+    raise ValueError("Unsupported LLM provider")

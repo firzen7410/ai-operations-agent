@@ -3,17 +3,20 @@ from uuid import UUID
 import pytest
 from alembic import command
 from alembic.config import Config
-from sqlalchemy import inspect, select
+from sqlalchemy import DateTime, bindparam, inspect, select, text
 from sqlalchemy.engine import URL
 from sqlalchemy.orm import Session
 
 from backend.app.config import PROJECT_ROOT
 from backend.app.db import Base, build_engine
-from backend.app.models import AgentRun, Order, OrderItem, OrderStatus, Product, ToolExecution, utc_now
+from backend.app.models import (
+    AgentRun, Order, OrderItem, OrderStatus, Product, StockAdjustmentProposal, ToolExecution, utc_now,
+)
 from backend.scripts.init_db import CORE_TABLES, LegacySchemaError, initialize_database
 
-HEAD = "0002_agent_audit"
+HEAD = "0008_weekly_reports"
 RUN_ID = UUID("a0a872de-3046-4259-81a8-47ea6eec9701")
+PROPOSAL_ID = UUID("e49bafbc-e552-4bf3-90f8-92db78c371a6")
 
 
 @pytest.fixture
@@ -39,11 +42,10 @@ def test_migrate_empty_database(migration_db):
 
 @pytest.mark.parametrize("has_agent_tables", [False, True])
 def test_adopt_legacy_database_and_preserve_data(migration_db, has_agent_tables):
-    tables = [
-        table for table in Base.metadata.sorted_tables
-        if has_agent_tables or table.name in CORE_TABLES
-    ]
-    Base.metadata.create_all(migration_db, tables=tables)
+    config = Config(str(PROJECT_ROOT / "alembic.ini"))
+    command.upgrade(config, "0002_agent_audit" if has_agent_tables else "0001_operations")
+    with migration_db.begin() as connection:
+        connection.exec_driver_sql("DROP TABLE alembic_version")
     with Session(migration_db) as session, session.begin():
         product = Product(id=1, sku="LEGACY", name="舊商品", price_cents=990, stock=8)
         session.add(product)
@@ -53,13 +55,15 @@ def test_adopt_legacy_database_and_preserve_data(migration_db, has_agent_tables)
             items=[OrderItem(product_id=1, quantity=3, unit_price_cents=990)],
         ))
         if has_agent_tables:
-            session.add(AgentRun(
-                id=RUN_ID, user_message="查庫存", status="completed", response="已查詢",
-                tool_executions=[ToolExecution(
-                    tool_name="get_low_stock_products", arguments={"threshold": 10},
-                    result={"total": 1}, status="success",
-                )],
-            ))
+            insert_historical_run(session, "查庫存", "completed", "已查詢")
+            session.execute(
+                text(
+                    "INSERT INTO tool_executions "
+                    "(run_id, tool_name, arguments, result, status, created_at) "
+                    "VALUES (:run_id, 'get_low_stock_products', NULL, :result, 'success', :created_at)"
+                ).bindparams(bindparam("created_at", type_=DateTime())),
+                {"run_id": RUN_ID.hex, "created_at": utc_now(), "result": '{"total": 1}'},
+            )
 
     assert initialize_database(migration_db) == HEAD
     assert initialize_database(migration_db) == HEAD
@@ -71,10 +75,66 @@ def test_adopt_legacy_database_and_preserve_data(migration_db, has_agent_tables)
         run = session.get(AgentRun, RUN_ID)
         if has_agent_tables:
             assert run.response == "已查詢"
+            assert run.provider is None
             assert run.tool_executions[0].result == {"total": 1}
+            assert run.tool_executions[0].duration_ms is None
         else:
             assert run is None
             assert session.scalar(select(ToolExecution)) is None
+
+
+def insert_historical_run(session, message, status="running", response=None):
+    session.execute(
+        text("INSERT INTO agent_runs (id, user_message, status, response, created_at) "
+             "VALUES (:id, :message, :status, :response, :created_at)")
+        .bindparams(bindparam("created_at", type_=DateTime())),
+        {"id": RUN_ID.hex, "message": message, "status": status, "response": response, "created_at": utc_now()},
+    )
+
+
+def test_upgrade_existing_revision_preserves_agent_history(migration_db):
+    config = Config(str(PROJECT_ROOT / "alembic.ini"))
+    command.upgrade(config, "0002_agent_audit")
+    with Session(migration_db) as session, session.begin():
+        insert_historical_run(session, "查庫存")
+
+    command.upgrade(config, "head")
+
+    assert "stock_adjustment_proposals" in inspect(migration_db).get_table_names()
+    with Session(migration_db) as session:
+        saved = session.get(AgentRun, RUN_ID)
+        assert saved.user_message == "查庫存"
+        assert session.scalars(
+            select(StockAdjustmentProposal).where(StockAdjustmentProposal.run_id == RUN_ID)
+        ).all() == []
+
+
+def test_review_migration_preserves_existing_pending_proposals(migration_db):
+    config = Config(str(PROJECT_ROOT / "alembic.ini"))
+    command.upgrade(config, "0003_stock_adjustment")
+    with Session(migration_db) as session, session.begin():
+        insert_historical_run(session, "調整庫存")
+        session.add(Product(id=1, sku="LEGACY", name="舊商品", price_cents=990, stock=8))
+    with migration_db.begin() as connection:
+        connection.execute(
+            text(
+                "INSERT INTO stock_adjustment_proposals "
+                "(id, run_id, product_id, sku, product_name, current_stock, target_stock, "
+                "status, created_at) VALUES "
+                "(:id, :run_id, 1, 'LEGACY', 'Old product', 8, 30, 'pending', :created_at)"
+            ).bindparams(bindparam("created_at", type_=DateTime())),
+            {"id": PROPOSAL_ID.hex, "run_id": RUN_ID.hex, "created_at": utc_now()},
+        )
+
+    command.upgrade(config, "head")
+
+    with Session(migration_db) as session:
+        stored = session.get(StockAdjustmentProposal, PROPOSAL_ID)
+        assert stored.run_id == RUN_ID
+        assert stored.status == "pending"
+        assert stored.reviewed_at is None
+        assert (stored.current_stock, stored.target_stock) == (8, 30)
+        assert session.get(Product, 1).stock == 8
 
 
 def test_reject_drifted_legacy_schema_without_stamping(migration_db):

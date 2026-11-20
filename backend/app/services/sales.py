@@ -1,3 +1,4 @@
+from datetime import datetime
 from decimal import Decimal
 
 from sqlalchemy import BigInteger, Select, cast, func, select
@@ -7,20 +8,28 @@ from backend.app.models import Order, OrderItem, OrderStatus, Product
 from backend.app.schemas.sales import ProductSales, SalesFilters, SalesSummary
 
 
-def product_sales_query(filters: SalesFilters) -> Select:
+def completed_order_conditions(start: datetime, end: datetime) -> tuple:
+    return (
+        Order.status == OrderStatus.COMPLETED,
+        Order.ordered_at >= start.replace(tzinfo=None),
+        Order.ordered_at < end.replace(tzinfo=None),
+    )
+
+
+def sales_amounts() -> tuple:
     units = func.sum(cast(OrderItem.quantity, BigInteger)).label("units_sold")
     revenue = func.sum(cast(OrderItem.unit_price_cents, BigInteger) * OrderItem.quantity).label(
         "revenue_cents"
     )
+    return units, revenue
+
+
+def product_sales_query(filters: SalesFilters) -> Select:
     query = (
-        select(Product.id, Product.sku, Product.name, units, revenue)
+        select(Product.id, Product.sku, Product.name, *sales_amounts())
         .join(OrderItem, OrderItem.product_id == Product.id)
         .join(Order, Order.id == OrderItem.order_id)
-        .where(
-            Order.status == OrderStatus.COMPLETED,
-            Order.ordered_at >= filters.start.replace(tzinfo=None),
-            Order.ordered_at < filters.end.replace(tzinfo=None),
-        )
+        .where(*completed_order_conditions(filters.start, filters.end))
         .group_by(Product.id, Product.sku, Product.name)
     )
     if filters.product_id is not None:

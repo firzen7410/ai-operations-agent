@@ -6,8 +6,12 @@ from fastapi import FastAPI, Request, status
 from fastapi.responses import JSONResponse
 
 from backend.app.api.agent import router as agent_router
+from backend.app.api.analytics import router as analytics_router
+from backend.app.api.anomalies import router as anomalies_router
+from backend.app.api.forecasts import router as forecasts_router
 from backend.app.api.orders import router as orders_router
 from backend.app.api.products import router as products_router
+from backend.app.api.reports import router as reports_router
 from backend.app.api.sales import router as sales_router
 from backend.app.config import Settings
 from backend.app.db import build_engine
@@ -33,6 +37,10 @@ app.include_router(products_router)
 app.include_router(orders_router)
 app.include_router(sales_router)
 app.include_router(agent_router)
+app.include_router(analytics_router)
+app.include_router(anomalies_router)
+app.include_router(forecasts_router)
+app.include_router(reports_router)
 
 
 @app.exception_handler(NotFoundError)

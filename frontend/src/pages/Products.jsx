@@ -56,9 +56,9 @@ function ProductEditor({ product, onSaved, onCancel }) {
   )
 }
 
-export function ProductsPage() {
-  const [inputs, setInputs] = useState(emptyFilters)
-  const [filters, setFilters] = useState(emptyFilters)
+export function ProductsPage({ initialSku = '' }) {
+  const [inputs, setInputs] = useState(() => ({ ...emptyFilters, sku: initialSku }))
+  const [filters, setFilters] = useState(inputs)
   const [offset, setOffset] = useState(0)
   const [version, setVersion] = useState(0)
   const [editor, setEditor] = useState(undefined)

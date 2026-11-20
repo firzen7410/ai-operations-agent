@@ -1,6 +1,8 @@
 import asyncio
 import json
 import os
+from datetime import date, timedelta
+from decimal import Decimal
 from uuid import uuid4
 
 import httpx
@@ -16,7 +18,11 @@ from sqlalchemy.schema import CreateSchema
 from backend.app.api.agent import get_provider
 from backend.app.db import Base, build_engine, get_session
 from backend.app.main import app
+from backend.app.services.analytics import get_sales_growth, taipei_midnight
+from backend.app.services.anomalies import scan
+from backend.app.services.jobs import claim_job
 from backend.app.services.llm import AssistantReply
+from backend.app.services.reporting import build_snapshot
 from backend.scripts.init_db import migration_config
 
 START = "2026-11-01T00:00:00Z"
@@ -115,6 +121,17 @@ def test_postgresql_api_and_agent_persistence(postgres_connection, monkeypatch):
             assert summary.json()["units_sold"] == 31
             assert summary.json()["revenue"] == "306.90"
 
+            series = await client.get(
+                "/analytics/sales",
+                params={
+                    "start": "2026-11-01T00:00:00+08:00", "end": "2026-11-03T00:00:00+08:00",
+                    "product_id": product_id,
+                },
+            )
+            assert series.status_code == 200
+            assert [bucket["units_sold"] for bucket in series.json()["buckets"]] == [31, 0]
+            assert series.json()["revenue"] == "306.90"
+
             requested = await client.post("/agent/runs", json={"message": "請計算補貨"})
             assert requested.status_code == 201
             run = requested.json()
@@ -125,5 +142,26 @@ def test_postgresql_api_and_agent_persistence(postgres_connection, monkeypatch):
             assert restock["result"]["items"][0]["recommended_quantity"] == 16
             assert isinstance(restock["result"]["items"][0]["recommended_quantity"], int)
             assert (await client.get(f"/agent/runs/{run['id']}")).json() == run
+
+            forecast = await client.post("/forecasts", json={"product_id": product_id, "horizon": 7})
+            assert forecast.status_code == 201, forecast.text
+            assert forecast.json()["sku"] == "PG-TEST"
+            with Session(
+                postgres_connection, expire_on_commit=False, join_transaction_mode="create_savepoint"
+            ) as session:
+                period = date(2026, 11, 2)
+                assert claim_job(session, "anomalies", period) is not None
+                assert claim_job(session, "anomalies", period) is None
+                scan(session, period, taipei_midnight(period).replace(tzinfo=None))
+                session.commit()
+                snapshot = build_snapshot(session, date(2026, 10, 26))
+                assert snapshot.current.units_sold == 31
+                assert snapshot.current.revenue == Decimal("306.90")
+                start = taipei_midnight(date(2026, 11, 1))
+                assert get_sales_growth(
+                    session, start - timedelta(days=1), start, start + timedelta(days=1), 10, 0,
+                )["items"] == []
+            anomalies = await client.get("/anomalies", params={"kind": "low_stock"})
+            assert anomalies.json()["total"] == 1
 
     asyncio.run(exercise_api())

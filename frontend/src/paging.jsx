@@ -23,10 +23,13 @@ export function usePage(path, filters, offset, version = 0) {
   return state
 }
 
-export function Pagination({ page, onChange }) {
+export function Pagination({ page, onChange, showTotal = true }) {
   return (
     <div className="pagination">
-      <span>共 {page.total} 筆{page.items.length > 0 && ` · 第 ${page.offset + 1}–${page.offset + page.items.length} 筆`}</span>
+      <span>
+        {showTotal && `共 ${page.total} 筆`}
+        {page.items.length > 0 && `${showTotal ? ' · ' : ''}第 ${page.offset + 1}–${page.offset + page.items.length} 筆`}
+      </span>
       <div className="button-row">
         <button type="button" disabled={page.offset === 0} onClick={() => onChange(Math.max(0, page.offset - page.limit))}>上一頁</button>
         <button type="button" disabled={page.offset + page.limit >= page.total} onClick={() => onChange(page.offset + page.limit)}>下一頁</button>

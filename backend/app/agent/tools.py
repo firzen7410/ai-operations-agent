@@ -4,14 +4,16 @@ from datetime import timedelta
 from decimal import Decimal
 from typing import Annotated, Any, Self
 
-from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, ValidationError, model_validator
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from backend.app.models import Product
+from backend.app.schemas.analytics import Granularity, SalesSeriesFilters
 from backend.app.schemas.common import MAX_INT, DateRange
 from backend.app.schemas.product import ProductFilters, ProductRead
 from backend.app.schemas.sales import SalesFilters
+from backend.app.services.analytics import InvalidAnalyticsRange, get_sales_growth, get_sales_series
 from backend.app.services.products import list_products
 from backend.app.services.sales import product_sales_query, read_product_sales
 
@@ -38,6 +40,33 @@ class SalesArgs(ToolPage, DateRange):
     def bound_range(self) -> Self:
         if self.end - self.start > timedelta(days=366):
             raise ValueError("Date range must not exceed 366 days")
+        return self
+
+
+class SalesTrendArgs(DateRange):
+    model_config = ConfigDict(extra="forbid")
+    product_id: ProductId | None = None
+    sku: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=64)] | None = None
+    name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)] | None = None
+    granularity: Granularity = "day"
+
+    @model_validator(mode="after")
+    def check_product_filter(self) -> Self:
+        if sum(value is not None for value in (self.product_id, self.sku, self.name)) > 1:
+            raise ValueError("Choose a single product identifier")
+        return self
+
+
+class SalesGrowthArgs(ToolPage, DateRange):
+    @model_validator(mode="after")
+    def bound_range(self) -> Self:
+        duration = self.end - self.start
+        if duration > timedelta(days=90):
+            raise ValueError("Date range must not exceed 90 days")
+        try:
+            self.start - duration
+        except OverflowError as exc:
+            raise ValueError("Previous comparison period is outside the valid date range") from exc
         return self
 
 
@@ -85,6 +114,41 @@ def sales_summary(session: Session, args: SalesArgs) -> ToolResult:
         "limit": args.limit,
         "offset": args.offset,
     }
+
+
+def sales_trend(session: Session, args: SalesTrendArgs) -> ToolResult:
+    condition = None
+    if args.product_id is not None:
+        condition = Product.id == args.product_id
+    elif args.sku is not None:
+        condition = Product.sku == args.sku
+    elif args.name is not None:
+        condition = Product.name == args.name
+
+    product = None
+    if condition is not None:
+        products = list(session.scalars(select(Product).where(condition).limit(2)))
+        if not products:
+            raise ToolInputError("找不到指定商品，請確認 SKU 或完整商品名稱。")
+        if len(products) > 1:
+            raise ToolInputError("有多個同名商品，請提供 SKU。")
+        product = products[0]
+    filters = SalesSeriesFilters(
+        start=args.start, end=args.end, granularity=args.granularity,
+        product_id=product.id if product else None,
+    )
+    try:
+        series = get_sales_series(session, filters).model_dump(mode="json")
+    except InvalidAnalyticsRange as exc:
+        raise ToolInputError(str(exc)) from None
+    if product:
+        series["product"] = {"product_id": product.id, "sku": product.sku, "name": product.name}
+    return series
+
+
+def sales_growth(session: Session, args: SalesGrowthArgs) -> ToolResult:
+    previous_start = args.start - (args.end - args.start)
+    return get_sales_growth(session, previous_start, args.start, args.end, args.limit, args.offset)
 
 
 def calculate_restock(session: Session, args: RestockArgs) -> ToolResult:
@@ -156,6 +220,16 @@ class ToolRegistry:
                 "Summarize completed sales for a timezone-aware start (inclusive) and end "
                 "(exclusive). Optionally filter by product_id. Totals cover all pages.",
                 SalesArgs, sales_summary,
+            ),
+            "get_sales_trend": Tool(
+                "Get time buckets and completed-sales totals in Taiwan time. A specific product "
+                "can be selected by one of exact SKU, exact name, or product ID. Use for time trends.",
+                SalesTrendArgs, sales_trend,
+            ),
+            "get_sales_growth": Tool(
+                "Rank products whose completed units increased over the previous equally long "
+                "period. Products without a positive previous baseline are excluded. Use for growth ranks.",
+                SalesGrowthArgs, sales_growth,
             ),
             "calculate_restock": Tool(
                 "Calculate restock recommendations from completed sales for timezone-aware start "

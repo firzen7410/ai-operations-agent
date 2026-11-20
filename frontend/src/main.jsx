@@ -1,44 +1,78 @@
-import { StrictMode, useState } from 'react'
+import { StrictMode, useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { AgentPage } from './pages/Agent.jsx'
+import { DashboardPage } from './pages/Dashboard.jsx'
+import { ForecastsPage } from './pages/Forecasts.jsx'
 import { ProductsPage } from './pages/Products.jsx'
 import { OrdersPage } from './pages/Orders.jsx'
+import { ReportsPage } from './pages/Reports.jsx'
 import './styles.css'
 
 const views = [
-  { id: 'agent', icon: '✦', label: 'AI 營運助理' },
-  { id: 'products', icon: '▦', label: '商品管理' },
-  { id: 'orders', icon: '≡', label: '訂單查詢' },
+  { path: '/', icon: '▤', label: '營運總覽' },
+  { path: '/forecasts', icon: '⌁', label: '銷量預測' },
+  { path: '/agent', icon: '✦', label: 'AI 執行中心' },
+  { path: '/reports', icon: '▱', label: '營運報告' },
+  { path: '/products', icon: '▦', label: '商品管理' },
+  { path: '/orders', icon: '≡', label: '訂單查詢' },
 ]
 
+function currentLocation() {
+  return window.location.pathname + window.location.search
+}
+
 function App() {
-  const [view, setView] = useState('agent')
+  const [location, setLocation] = useState(currentLocation)
+  const url = new URL(location, window.location.origin)
+  const pathname = url.pathname.replace(/\/$/, '') || '/'
+  const page = views.some((view) => view.path === pathname) ? pathname : '/'
+  const sku = url.searchParams.get('sku') ?? ''
+
+  useEffect(() => {
+    const syncLocation = () => setLocation(currentLocation())
+    window.addEventListener('popstate', syncLocation)
+    return () => window.removeEventListener('popstate', syncLocation)
+  }, [])
+
+  function navigate(event) {
+    if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+    const link = event.currentTarget
+    const destination = link.pathname + link.search
+    event.preventDefault()
+    if (location === destination) return
+    window.history.pushState(null, '', destination)
+    setLocation(destination)
+    window.scrollTo(0, 0)
+  }
 
   return (
     <div className="layout">
       <aside className="sidebar">
         <div className="brand">
           <span className="brand-mark" aria-hidden="true">✦</span>
-          <div>AI Operations <small>Agent</small></div>
+          <div>電商 AI Agent 管理系統</div>
         </div>
         <nav aria-label="主要導覽">
-          {views.map(({ id, icon, label }) => (
-            <button
-              key={id}
-              type="button"
-              aria-current={view === id ? 'page' : undefined}
-              className={view === id ? 'nav-link active' : 'nav-link'}
-              onClick={() => setView(id)}
+          {views.map(({ path, icon, label }) => (
+            <a
+              key={path}
+              href={path}
+              aria-current={page === path ? 'page' : undefined}
+              className={page === path ? 'nav-link active' : 'nav-link'}
+              onClick={navigate}
             >
               <span aria-hidden="true">{icon}</span>{label}
-            </button>
+            </a>
           ))}
         </nav>
       </aside>
       <main className="workspace">
-        <div hidden={view !== 'agent'}><AgentPage /></div>
-        {view === 'products' && <ProductsPage />}
-        {view === 'orders' && <OrdersPage />}
+        {page === '/' && <DashboardPage onNavigate={navigate} />}
+        {page === '/forecasts' && <ForecastsPage />}
+        <div hidden={page !== '/agent'}><AgentPage active={page === '/agent'} /></div>
+        {page === '/reports' && <ReportsPage />}
+        {page === '/products' && <ProductsPage key={sku} initialSku={sku} />}
+        {page === '/orders' && <OrdersPage />}
       </main>
     </div>
   )

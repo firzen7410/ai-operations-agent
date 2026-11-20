@@ -10,15 +10,15 @@ def test_default_database_is_independent_of_working_directory(monkeypatch, tmp_p
     monkeypatch.delenv("DATABASE_URL", raising=False)
     monkeypatch.chdir(tmp_path)
 
-    assert Path(make_url(Settings(_env_file=None).database_url).database) == PROJECT_ROOT / "operations.db"
+    assert Path(make_url(Settings(_env_file=None).database_url).database) == PROJECT_ROOT / "sales.db"
 
 
 def test_relative_sqlite_url_is_resolved_from_project_root(monkeypatch, tmp_path):
     monkeypatch.chdir(tmp_path)
-    monkeypatch.setenv("DATABASE_URL", "sqlite:///./operations.db?timeout=5")
+    monkeypatch.setenv("DATABASE_URL", "sqlite:///./sales.db?timeout=5")
 
     url = make_url(Settings(_env_file=None).database_url)
-    assert Path(url.database) == PROJECT_ROOT / "operations.db"
+    assert Path(url.database) == PROJECT_ROOT / "sales.db"
     assert url.query["timeout"] == "5"
 
 
