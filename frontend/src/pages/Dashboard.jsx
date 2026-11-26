@@ -1,6 +1,5 @@
 import { useState } from 'react'
 import { formatTime } from '../api.js'
-import { Anomalies } from '../components/Anomalies.jsx'
 import { LoadState, useResource } from '../components/DataState.jsx'
 import { SalesTrendChart } from '../components/SalesTrendChart.jsx'
 import { offsetDay } from '../dates.js'
@@ -67,7 +66,6 @@ function Kpis({ summary }) {
     ['商品總庫存', number.format(data.total_stock)],
     ['SKU 數量', number.format(data.sku_count)],
     ['低庫存商品', number.format(data.low_stock_count), '少於 ' + data.low_stock_below + ' 件'],
-    ['未處理異常', number.format(data.unhandled_anomaly_count)],
   ]
   return (
     <dl className="dashboard-kpis" aria-label="營運指標">
@@ -202,7 +200,6 @@ export function DashboardPage({ onNavigate }) {
         {summary.data && <p className="muted">統計時間 {formatTime(summary.data.as_of)}</p>}
       </header>
       <Kpis summary={summary} />
-      <Anomalies onNavigate={onNavigate} onReview={summary.retry} />
       <form className="panel dashboard-filters" aria-label="銷售趨勢篩選" onSubmit={updateRange}>
         <div>
           <label>起始日期<input name="start" type="date" required value={draft.start}

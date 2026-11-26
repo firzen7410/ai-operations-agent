@@ -76,6 +76,7 @@ class OrderItem(Base):
     )
     quantity: Mapped[int]
     unit_price_cents: Mapped[int]
+    product: Mapped[Product] = relationship()
 
     @property
     def unit_price(self) -> Decimal:

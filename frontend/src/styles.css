@@ -61,8 +61,17 @@ nav { display: grid; gap: 6px; }
 .panel-heading { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 17px 21px; border-bottom: 1px solid var(--line); }
 h2 { font-size: 1.05rem; }
 h3 { font-size: 1rem; }
-.panel-heading p, .muted, .side-note { font-size: .86rem; color: var(--muted); }
+.panel-heading p, .muted { font-size: .86rem; color: var(--muted); }
 .agent-grid { display: grid; gap: 16px; grid-template-columns: minmax(0, 1.85fr) minmax(230px, 1fr); align-items: start; }
+.agent-sidebar { display: grid; gap: 16px; min-width: 0; }
+.agent-token-counts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin: 0; }
+.agent-token-counts > div { padding: 8px; border-radius: 8px; background: var(--soft); }
+.agent-token-counts dt { color: var(--muted); font-size: .82rem; }
+.agent-token-counts dd { margin: 2px 0 0; font-weight: 750; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.agent-tool-list { list-style: none; margin: 0; padding: 0 18px; }
+.agent-tool-list li { display: grid; gap: 4px; padding-block: 11px; }
+.agent-tool-list li + li { border-top: 1px solid var(--line); }
+.agent-tool-list code { color: var(--teal-dark); font-size: .78rem; overflow-wrap: anywhere; }
 .chat { display: flex; flex-direction: column; min-height: 560px; }
 .chat-body { display: grid; align-content: start; gap: 21px; flex: 1; min-height: 310px; padding: 25px 21px; }
 .empty-chat { width: min(100%, 470px); margin: 8px auto 0; }
@@ -79,22 +88,14 @@ textarea { margin-top: 6px; resize: vertical; }
 .question { justify-self: end; max-width: 90%; padding: 9px 13px; background: var(--soft); border-radius: 12px 12px 2px 12px; }
 .question, .response { white-space: pre-wrap; overflow-wrap: anywhere; }
 .answer { min-width: 0; padding: 12px 13px; background: #f7f9fa; border: 1px solid var(--line); border-radius: 2px 12px 12px; }
-.answer .text-button { margin-top: 5px; }
 .restock { margin: 12px 0 3px; }
 .restock p { margin-block: 4px 8px; }
 .restock td small { display: block; color: var(--muted); }
-.run-lookup { display: grid; gap: 5px; padding: 12px 18px; border-bottom: 1px solid var(--line); }
-.run-lookup > div { display: flex; gap: 6px; }
-.run-lookup button { white-space: nowrap; }
-.run-content, .side-note { padding: 14px 18px; }
-.run-meta { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; font-size: .83rem; }
-.run-id { color: var(--muted); font-size: .82rem; overflow-wrap: anywhere; margin-top: 8px; }
+.restock .restock-risk { color: var(--error); font-weight: 650; }
 .status { display: inline-flex; padding: .22rem .53rem; border-radius: 999px; background: #e9edf1; color: #405268; font-size: .78rem; font-weight: 700; white-space: nowrap; }
 .status.completed, .status.success { background: #e2f3e8; color: #16573c; }
 .status.failed, .status.cancelled { background: #f8e9ea; color: #8e3036; }
 .status.pending, .status.running { background: #fff0d4; color: #71510c; }
-.tools { list-style: none; margin: 12px 0 0; padding: 0; }
-.tools li { margin-bottom: 7px; }
 details { border: 1px solid var(--line); padding: 8px; border-radius: 8px; }
 summary { cursor: pointer; overflow-wrap: anywhere; }
 summary .status { margin-left: 6px; }
@@ -115,13 +116,17 @@ th, td { padding: 9px 10px; text-align: left; border-bottom: 1px solid var(--lin
 th { color: #425b66; background: #f1f5f5; white-space: nowrap; }
 .row-actions { white-space: nowrap; }
 .pagination { color: var(--muted); font-size: .85rem; }
-.order-result-count { margin-bottom: 10px; }
+.order-result-stats:not(:empty) { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 20px; margin-bottom: 10px; }
+.order-product-name { overflow-wrap: anywhere; }
+.order-product-name small { display: block; }
+.order-products { list-style: none; margin: 0; padding: 0; }
+.order-products li + li { margin-top: 3px; }
 .order-detail { margin-top: 15px; }
 .order-detail > .table-wrap, .order-detail > p { margin: 15px; }
 
 .dashboard { display: grid; gap: 16px; }
 .dashboard-heading { margin-bottom: 0; }
-.dashboard-kpis { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 10px; margin: 0; }
+.dashboard-kpis { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; margin: 0; }
 .kpi { padding: 14px 12px; }
 .kpi dt { color: var(--muted); font-size: .85rem; font-weight: 650; }
 .kpi dd { margin: 6px 0 0; font-size: clamp(1.35rem, 2.4vw, 2rem); font-weight: 750; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
@@ -188,16 +193,14 @@ th { color: #425b66; background: #f1f5f5; white-space: nowrap; }
 .inline-metrics li { color: var(--muted); }
 .narrative { white-space: pre-wrap; overflow-wrap: anywhere; }
 .forecast-warnings { margin: 0; padding: 0 0 0 20px; color: var(--muted); }
-.metric-grid, .trace-meta { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 124px), 1fr)); gap: 10px; margin: 0; }
+.metric-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 124px), 1fr)); gap: 10px; margin: 0; }
 .metric-grid > div { border: 1px solid var(--line); border-radius: 8px; padding: 9px; }
-.metric-grid dt, .trace-meta dt { color: var(--muted); }
-.metric-grid dd, .trace-meta dd { margin: 0; font-weight: 650; overflow-wrap: anywhere; }
+.metric-grid dt { color: var(--muted); }
+.metric-grid dd { margin: 0; font-weight: 650; overflow-wrap: anywhere; }
 .chart-legend li::before { content: ''; display: inline-block; width: 20px; margin-right: 6px; vertical-align: middle; border-top: 2px solid #0d665c; }
 .chart-legend .forecast-series::before { border-top: 2px dashed #775c9e; }
 .chart-legend li:last-child::before { border-top-color: #8b99a3; }
-.trace-meta, .trace-response, .tokens { margin-top: 12px; }
-.tokens ul { padding-left: 20px; }
-.tools code, .history-question { overflow-wrap: anywhere; }
+.history-question { overflow-wrap: anywhere; }
 .report-sections { gap: 20px; }
 .report-sections h3 { margin-bottom: 8px; }
 .report-heading { display: flex; flex-wrap: wrap; gap: 8px; justify-content: space-between; align-items: center; }

@@ -21,7 +21,7 @@ def list_runs(session: Session, filters: AgentRunFilters) -> Page[AgentRunSummar
     total = session.scalar(select(func.count()).select_from(query.with_only_columns(AgentRun.id).subquery()))
     items = session.scalars(query.options(load_only(
         AgentRun.id, AgentRun.user_message, AgentRun.status, AgentRun.created_at,
-        AgentRun.completed_at, AgentRun.provider, AgentRun.model,
+        AgentRun.completed_at, AgentRun.provider, AgentRun.model, AgentRun.token_usage,
     )).order_by(AgentRun.created_at.desc(), AgentRun.id.desc())
         .limit(filters.limit).offset(filters.offset)).all()
     return Page[AgentRunSummary](items=items, total=total, limit=filters.limit, offset=filters.offset)

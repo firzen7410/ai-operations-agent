@@ -1,10 +1,13 @@
-from sqlalchemy import func, select
+from decimal import Decimal
+
+from sqlalchemy import and_, func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload
 
-from backend.app.models import Order, OrderItem, Product
+from backend.app.models import Order, OrderItem, OrderStatus, Product
 from backend.app.schemas.order import OrderCreate, OrderFilters
 from backend.app.services.errors import ConflictError, NotFoundError, is_constraint_error
+from backend.app.services.sales import sales_revenue_cents
 
 
 def create_order(session: Session, data: OrderCreate) -> Order:
@@ -22,7 +25,7 @@ def create_order(session: Session, data: OrderCreate) -> Order:
         status=data.status,
         items=[
             OrderItem(
-                product_id=item.product_id,
+                product=products[item.product_id],
                 quantity=item.quantity,
                 unit_price_cents=products[item.product_id].price_cents,
             )
@@ -42,7 +45,7 @@ def create_order(session: Session, data: OrderCreate) -> Order:
     return order
 
 
-def list_orders(session: Session, filters: OrderFilters) -> tuple[list[Order], int]:
+def list_orders(session: Session, filters: OrderFilters) -> tuple[list[Order], int, Decimal]:
     query = select(Order)
     if filters.start is not None:
         query = query.where(Order.ordered_at >= filters.start.replace(tzinfo=None))
@@ -50,18 +53,36 @@ def list_orders(session: Session, filters: OrderFilters) -> tuple[list[Order], i
         query = query.where(Order.ordered_at < filters.end.replace(tzinfo=None))
     if filters.status is not None:
         query = query.where(Order.status == filters.status)
+    if filters.product_id is not None or filters.product is not None:
+        matching_orders = select(OrderItem.order_id)
+        if filters.product_id is not None:
+            matching_orders = matching_orders.where(OrderItem.product_id == filters.product_id)
+        if filters.product is not None:
+            matching_orders = matching_orders.join(OrderItem.product).where(
+                or_(Product.sku == filters.product, Product.name.icontains(filters.product, autoescape=True))
+            )
+        query = query.where(Order.id.in_(matching_orders))
 
-    total = session.scalar(query.with_only_columns(func.count(), maintain_column_froms=True))
+    matched = query.with_only_columns(Order.id, Order.status).subquery()
+    total, revenue_cents = session.execute(
+        select(func.count(func.distinct(matched.c.id)), sales_revenue_cents())
+        .select_from(matched)
+        .outerjoin(OrderItem, and_(
+            OrderItem.order_id == matched.c.id,
+            matched.c.status == OrderStatus.COMPLETED,
+        ))
+    ).one()
     page = (
-        query.order_by(Order.ordered_at.desc(), Order.id.desc())
+        query.options(selectinload(Order.items).joinedload(OrderItem.product))
+        .order_by(Order.ordered_at.desc(), Order.id.desc())
         .offset(filters.offset)
         .limit(filters.limit)
     )
-    return list(session.scalars(page)), total or 0
+    return list(session.scalars(page)), total, Decimal(revenue_cents or 0).scaleb(-2)
 
 
 def get_order(session: Session, order_id: int) -> Order:
-    order = session.get(Order, order_id, options=(selectinload(Order.items),))
+    order = session.get(Order, order_id, options=(selectinload(Order.items).joinedload(OrderItem.product),))
     if order is None:
         raise NotFoundError("Order not found")
     return order

@@ -4,9 +4,9 @@ START = "2026-11-01T00:00:00Z"
 END = "2026-12-01T00:00:00Z"
 
 
-def product(request_api, sku, price):
+def product(request_api, sku, price, *, name=None):
     response = request_api(
-        "POST", "/products", json={"sku": sku, "name": sku, "price": price, "stock": 3}
+        "POST", "/products", json={"sku": sku, "name": name or sku, "price": price, "stock": 3}
     )
     assert response.status_code == 201
     return response.json()["id"]
@@ -31,6 +31,9 @@ def test_create_and_read_order_preserves_stock_and_price(request_api):
     assert created["status"] == "completed"
     assert created["ordered_at"] == START
     assert [item["unit_price"] for item in created["items"]] == ["10.20", "4.00"]
+    assert [item["product"] for item in created["items"]] == [
+        {"name": "A", "sku": "A"}, {"name": "B", "sku": "B"},
+    ]
 
     product_path = f"/products/{product_id}"
     assert request_api("GET", product_path).json()["stock"] == 3
@@ -95,6 +98,67 @@ def test_order_pagination_and_sales_summary(request_api):
     assert empty["units_sold"] == 0
     assert empty["revenue"] == "0.00"
     assert empty["items"] == []
+
+
+def test_order_product_search_preserves_all_items_and_counts_unique_orders(request_api):
+    cable = product(request_api, "CAB-001", "2.50", name="USB 線 100%")
+    spare = product(request_api, "CAB-002", "3.25", name="USB 備用線")
+    pad = product(request_api, "PAD-001", "7.00", name="桌墊 100x")
+    items = [{"product_id": product_id, "quantity": 2} for product_id in (cable, spare, pad)]
+    completed = order(request_api, items).json()
+    pending = order(request_api, items[:1], status="pending").json()
+    order(request_api, items[-1:])
+
+    matched = request_api("GET", "/orders", params={
+        "product": " usb ", "status": "completed", "start": START, "end": END, "limit": 1,
+    }).json()
+    assert matched["total"] == 1
+    assert matched["items"][0]["id"] == completed["id"]
+    assert [(item["product"]["name"], item["quantity"]) for item in matched["items"][0]["items"]] == [
+        ("USB 線 100%", 2), ("USB 備用線", 2), ("桌墊 100x", 2),
+    ]
+
+    by_sku = request_api("GET", "/orders", params={"product": "CAB-001"}).json()
+    assert by_sku["total"] == 2
+    assert [item["id"] for item in by_sku["items"]] == [pending["id"], completed["id"]]
+    assert request_api("GET", "/orders", params={"product": "CAB-00"}).json()["total"] == 0
+    assert request_api("GET", "/orders", params={"product": "100%"}).json()["total"] == 2
+    assert request_api("GET", "/orders", params={"product": "x" * 201}).status_code == 422
+
+
+def test_order_revenue_sums_complete_matching_orders_across_pages(request_api):
+    selected = product(request_api, "SELECTED", "10.20", name="同名商品")
+    other = product(request_api, "OTHER", "4.00", name="同名商品")
+    selected_item = {"product_id": selected, "quantity": 2}
+    other_item = {"product_id": other, "quantity": 3}
+
+    for items, status, ordered_at in [
+        ([selected_item, other_item], "completed", START),
+        ([selected_item | {"quantity": 1}], "completed", START),
+        ([selected_item], "pending", START),
+        ([selected_item], "cancelled", START),
+        ([other_item], "completed", START),
+        ([selected_item], "completed", "2026-10-31T23:59:59Z"),
+        ([selected_item], "completed", END),
+    ]:
+        assert order(request_api, items, status=status, ordered_at=ordered_at).status_code == 201
+    assert request_api("PATCH", f"/products/{selected}", json={"price": "99.00"}).status_code == 200
+
+    filters = {"product_id": selected, "start": START, "end": END, "limit": 1}
+    for offset in (0, 1, 4):
+        page = request_api("GET", "/orders", params=filters | {"offset": offset}).json()
+        assert page["total"] == 4
+        assert page["revenue"] == "42.60"
+        assert len(page["items"]) == (1 if offset < 4 else 0)
+
+    completed = request_api("GET", "/orders", params=filters | {"status": "completed"}).json()
+    assert (completed["total"], completed["revenue"]) == (2, "42.60")
+    for status in ("pending", "cancelled"):
+        unpaid = request_api("GET", "/orders", params=filters | {"status": status}).json()
+        assert (unpaid["total"], unpaid["revenue"]) == (1, "0.00")
+    empty = request_api("GET", "/orders", params=filters | {"product_id": 999}).json()
+    assert (empty["total"], empty["revenue"], empty["items"]) == (0, "0.00", [])
+    assert request_api("GET", "/orders", params={"product_id": 0}).status_code == 422
 
 
 @pytest.mark.parametrize("endpoint", ["/orders", "/sales/summary"])

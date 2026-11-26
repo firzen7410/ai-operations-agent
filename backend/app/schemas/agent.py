@@ -15,6 +15,12 @@ class AgentRequest(BaseModel):
     message: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=2000)]
 
 
+class AgentToolRead(BaseModel):
+    name: str
+    label: str
+    description: str
+
+
 class ToolExecutionRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -40,6 +46,7 @@ class TokenRound(TokenUsage):
 class RunTokenUsage(BaseModel):
     totals: TokenUsage
     rounds: list[TokenRound]
+    complete: bool | None = None
 
 
 class AgentRunFilters(Pagination):
@@ -66,6 +73,7 @@ class AgentRunSummary(BaseModel):
     completed_at: UtcTimestamp | None
     provider: str | None
     model: str | None
+    token_usage: RunTokenUsage | None
 
     @field_validator("user_message", "provider", "model", mode="before")
     @classmethod
@@ -76,7 +84,6 @@ class AgentRunSummary(BaseModel):
 class AgentRunRead(AgentRunSummary):
     response: str | None
     error_message: str | None
-    token_usage: RunTokenUsage | None
     tool_executions: list[ToolExecutionRead]
 
     @field_validator("response", "error_message", mode="before")

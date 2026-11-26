@@ -18,6 +18,8 @@ from sqlalchemy.schema import CreateSchema
 from backend.app.api.agent import get_provider
 from backend.app.db import Base, build_engine, get_session
 from backend.app.main import app
+from backend.app.schemas.forecast import RestockPriorityRequest
+from backend.app.services import forecasting
 from backend.app.services.analytics import get_sales_growth, taipei_midnight
 from backend.app.services.anomalies import scan
 from backend.app.services.jobs import claim_job
@@ -115,6 +117,13 @@ def test_postgresql_api_and_agent_persistence(postgres_connection, monkeypatch):
             assert created_order.status_code == 201
             detail = await client.get(f"/orders/{created_order.json()['id']}")
             assert detail.json()["items"][0]["unit_price"] == "9.90"
+            assert detail.json()["items"][0]["product"] == {"name": "測試商品", "sku": "PG-TEST"}
+            order_matches = await client.get("/orders", params={"product": "PG-TEST"})
+            assert order_matches.json()["total"] == 1
+            assert order_matches.json()["items"][0]["items"][0]["product_id"] == product_id
+            matched_page = await client.get("/orders", params={"product_id": product_id, "offset": 1})
+            assert (matched_page.json()["total"], matched_page.json()["revenue"]) == (1, "306.90")
+            assert matched_page.json()["items"] == []
             assert (await client.delete(f"/products/{product_id}")).status_code == 409
 
             summary = await client.get("/sales/summary", params={"start": START, "end": END})
@@ -161,6 +170,12 @@ def test_postgresql_api_and_agent_persistence(postgres_connection, monkeypatch):
                 assert get_sales_growth(
                     session, start - timedelta(days=1), start, start + timedelta(days=1), 10, 0,
                 )["items"] == []
+                monkeypatch.setattr(forecasting, "taipei_today", lambda: date(2026, 11, 15))
+                ranked = forecasting.prioritize_restock(session, RestockPriorityRequest())
+                assert ranked.total == 1
+                assert ranked.items[0].recent_units == 31
+                assert ranked.items[0].recommended_quantity == 17
+                assert ranked.items[0].stockout_before_arrival
             anomalies = await client.get("/anomalies", params={"kind": "low_stock"})
             assert anomalies.json()["total"] == 1
 

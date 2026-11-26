@@ -6,11 +6,13 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from backend.app.models import OrderStatus
 from backend.app.schemas.common import (
     InputTimestamp,
+    Page,
     Pagination,
     PositiveId,
     UtcTimestamp,
     validate_date_range,
 )
+from backend.app.schemas.product import Name
 
 
 class OrderItemCreate(BaseModel):
@@ -43,14 +45,33 @@ class OrderSummary(BaseModel):
     created_at: UtcTimestamp
 
 
-class OrderItemRead(BaseModel):
+class OrderProductRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    name: str
+    sku: str
+
+
+class OrderItemSummary(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     id: int
-    order_id: int
     product_id: int
     quantity: int
+    product: OrderProductRead
+
+
+class OrderItemRead(OrderItemSummary):
+    order_id: int
     unit_price: Decimal
+
+
+class OrderListItem(OrderSummary):
+    items: list[OrderItemSummary]
+
+
+class OrderPage(Page[OrderListItem]):
+    revenue: Decimal
 
 
 class OrderRead(OrderSummary):
@@ -61,6 +82,8 @@ class OrderFilters(Pagination):
     status: OrderStatus | None = None
     start: InputTimestamp | None = None
     end: InputTimestamp | None = None
+    product: Name | None = None
+    product_id: PositiveId | None = None
 
     @model_validator(mode="after")
     def check_range(self) -> Self:

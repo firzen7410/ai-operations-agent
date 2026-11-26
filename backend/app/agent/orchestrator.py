@@ -29,6 +29,9 @@ Use Taiwan time (UTC+08:00) for calendar dates if no timezone is provided. For a
 rolling period such as the last 30 days, use the reference time below as the exclusive end.
 For trends and product growth rankings, use the dedicated tools. State any default period you
 used. Ask for clarification if a required product or period cannot be inferred.
+For replenishment priority or which products to restock first, use prioritize_restock. Use the
+user's lead days, safety stock and requested list size when given. Explain the returned order
+and assumptions, including any insufficient history, using the tool's figures.
 Give the answer in plain text with short paragraphs or bullets.
 """
 
@@ -75,7 +78,7 @@ def execute_tool(
 
 def request_answer(
     session: Session, run_id: UUID, message: str, provider: LlmProvider, registry: ToolRegistry,
-    secret: str, usage: list[tuple[int, TokenUsage]],
+    secret: str, usage: list[TokenUsage | None],
 ) -> str:
     deadline = monotonic() + RUN_TIMEOUT
     timestamp = datetime.now(UTC).isoformat(timespec="seconds")
@@ -86,18 +89,20 @@ def request_answer(
     remaining = MAX_TOOL_CALLS
     definitions = registry.definitions()
     seen_ids: set[str] = set()
-    round_number = 0
 
     while True:
         time_left = deadline - monotonic()
         if time_left <= 0:
             raise LlmError("Agent 執行逾時。")
-        reply = provider.complete(
-            messages, definitions if remaining else [], timeout=min(REQUEST_TIMEOUT, time_left)
-        )
-        round_number += 1
-        if reply.usage:
-            usage.append((round_number, reply.usage))
+        usage.append(None)
+        try:
+            reply = provider.complete(
+                messages, definitions if remaining else [], timeout=min(REQUEST_TIMEOUT, time_left)
+            )
+        except LlmError as exc:
+            usage[-1] = exc.usage
+            raise
+        usage[-1] = reply.usage
         if monotonic() >= deadline:
             raise LlmError("Agent 執行逾時。")
         if not reply.tool_calls:
@@ -126,7 +131,7 @@ def run_agent(session: Session, message: str, provider: LlmProvider) -> AgentRun
     session.commit()
     run_id = run.id
 
-    usage: list[tuple[int, TokenUsage]] = []
+    usage: list[TokenUsage | None] = []
     try:
         run.response = redact(
             request_answer(session, run_id, message, provider, ToolRegistry(), secret, usage), secret,
@@ -140,11 +145,13 @@ def run_agent(session: Session, message: str, provider: LlmProvider) -> AgentRun
         logger.error("Agent run %s failed (%s)", run_id, type(exc).__name__)
         run.status = AgentRunStatus.FAILED
         run.error_message = "Agent 執行失敗。"
-    if usage:
-        total = {field: sum(getattr(entry, field) for _, entry in usage) for field in TokenUsage.model_fields}
+    reported = [(number, entry) for number, entry in enumerate(usage, 1) if entry is not None]
+    if reported:
+        total = {field: sum(getattr(entry, field) for _, entry in reported) for field in TokenUsage.model_fields}
         run.token_usage = {
             "totals": total,
-            "rounds": [{"round": number, **entry.model_dump()} for number, entry in usage],
+            "rounds": [{"round": number, **entry.model_dump()} for number, entry in reported],
+            "complete": len(reported) == len(usage),
         }
     run.completed_at = utc_now()
     session.commit()

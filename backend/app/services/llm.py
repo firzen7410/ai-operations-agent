@@ -10,10 +10,6 @@ DEFAULT_MODEL = "openai/gpt-oss-20b"
 REQUEST_TIMEOUT = 15.0
 
 
-class LlmError(Exception):
-    """A provider error with a message safe to show to the user."""
-
-
 class ToolFunction(BaseModel):
     name: str = Field(pattern=r"^[A-Za-z0-9_-]{1,64}$")
     arguments: str = Field(max_length=8192)
@@ -29,6 +25,14 @@ class TokenUsage(BaseModel):
     prompt_tokens: int = Field(ge=0)
     completion_tokens: int = Field(ge=0)
     total_tokens: int = Field(ge=0)
+
+
+class LlmError(Exception):
+    """A provider error with a message safe to show to the user."""
+
+    def __init__(self, message: str, *, usage: TokenUsage | None = None):
+        super().__init__(message)
+        self.usage = usage
 
 
 class AssistantReply(BaseModel):
@@ -92,16 +96,20 @@ class GroqProvider:
 
         try:
             data = response.json()
+        except ValueError:
+            raise LlmError("Groq API 回傳了無法解析的回覆。") from None
+        try:
+            usage = TokenUsage.model_validate(data["usage"])
+        except (KeyError, TypeError, ValidationError):
+            usage = None
+        try:
             choice = data["choices"][0]
             reply = AssistantReply.model_validate(choice["message"])
         except (ValueError, KeyError, IndexError, TypeError):
-            raise LlmError("Groq API 回傳了無法解析的回覆。") from None
+            raise LlmError("Groq API 回傳了無法解析的回覆。", usage=usage) from None
         if choice.get("finish_reason") in {"length", "content_filter"}:
-            raise LlmError("Groq API 未能完成回覆。")
-        try:
-            reply.usage = TokenUsage.model_validate(data["usage"])
-        except (KeyError, ValidationError):
-            reply.usage = None
+            raise LlmError("Groq API 未能完成回覆。", usage=usage)
+        reply.usage = usage
         return reply
 
 

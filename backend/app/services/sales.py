@@ -16,12 +16,15 @@ def completed_order_conditions(start: datetime, end: datetime) -> tuple:
     )
 
 
-def sales_amounts() -> tuple:
-    units = func.sum(cast(OrderItem.quantity, BigInteger)).label("units_sold")
-    revenue = func.sum(cast(OrderItem.unit_price_cents, BigInteger) * OrderItem.quantity).label(
+def sales_revenue_cents():
+    return func.sum(cast(OrderItem.unit_price_cents, BigInteger) * OrderItem.quantity).label(
         "revenue_cents"
     )
-    return units, revenue
+
+
+def sales_amounts() -> tuple:
+    units = func.sum(cast(OrderItem.quantity, BigInteger)).label("units_sold")
+    return units, sales_revenue_cents()
 
 
 def product_sales_query(filters: SalesFilters) -> Select:

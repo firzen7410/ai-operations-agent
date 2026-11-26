@@ -6,6 +6,10 @@ V2 從 **Analytics Service 的每日銷售時間序列 API** 開始。Dashboard�
 
 每日銷售 API、Dashboard、異常與排程、銷量預測與補貨、AI 執行中心及營運週報均已實作。Alembic head 為 `0008_weekly_reports`。異常與週報透過獨立指令執行，部署時由作業系統定期觸發。操作指令、規則門檻與端點請見 [README](readme.md#v2-營運異常預測執行中心與週報)。
 
+Dashboard 暫時移除營運異常區塊與待處理異常指標。異常偵測、排程、API 和週報整合仍可使用。
+
+AI 執行中心新增補貨優先清單。側欄顯示可用工具與本次 Token 用量，逐步追蹤從介面移除，執行紀錄可透過 API 查閱。
+
 ## Repository 與資料庫初始盤點
 
 | 狀態 | 盤點結果 |
@@ -40,7 +44,7 @@ V2 從 **Analytics Service 的每日銷售時間序列 API** 開始。Dashboard�
 | --- | --- |
 | 營運總覽 `/` | `GET /api/dashboard/summary` 回傳今日營收、今日銷量、總庫存、SKU 數、低庫存數和未處理異常數。`GET /api/analytics/sales` 支援區間、時／日／月／年及商品篩選，回傳銷量及營收序列。`GET /api/analytics/inventory` 提供庫存分布和低庫存排行。商品排行補齊熱銷與滯銷項目，商品明細沿用既有 API。異常使用 `GET /api/anomalies` 與 `PATCH /api/anomalies/{id}`。 |
 | 銷量預測 `/forecasts` | 選商品與 7／14／30 天期間。`POST /api/forecasts` 建立預測，`GET /api/forecasts` 與 `GET /api/forecasts/{id}` 查閱。圖表區分實際銷量、預測與分界點，另顯示預測品質、庫存可支撐天數、可能缺貨日期及補貨量。 |
-| AI 執行中心 `/agent` | 重用既有對話、`POST /api/agent/runs` 與 `GET /api/agent/runs/{id}`。新增 `GET /api/agent/runs` 支援日期、狀態、工具、Provider 篩選與分頁。桌面採左側對話與右側可收合 Trace，行動裝置上下排列。 |
+| AI 執行中心 `/agent` | 透過 `POST /api/agent/runs` 執行對話與補貨優先排序。側欄透過 `GET /api/agent/tools` 顯示工具，並呈現本次 Token 用量。`GET /api/agent/runs` 支援日期、狀態、工具、Provider 篩選與分頁，`GET /api/agent/runs/{id}` 提供詳細紀錄。 |
 | 營運報告 `/reports` | `GET /api/reports` 查詢期間與狀態，`GET /api/reports/{id}` 讀取已保存的週報及週期比較，`GET /api/reports/{id}/export?format=pdf` 或 `?format=xlsx` 下載檔案。 |
 
 商品與訂單管理列入次要導覽。系統設定可提供時區、模型及排程狀態。現有專案還沒有登入，本機 V2 以 Dashboard 為預設首頁。

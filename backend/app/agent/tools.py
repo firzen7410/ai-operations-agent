@@ -11,9 +11,11 @@ from sqlalchemy.orm import Session
 from backend.app.models import Product
 from backend.app.schemas.analytics import Granularity, SalesSeriesFilters
 from backend.app.schemas.common import MAX_INT, DateRange
+from backend.app.schemas.forecast import RestockPriorityRequest
 from backend.app.schemas.product import ProductFilters, ProductRead
 from backend.app.schemas.sales import SalesFilters
 from backend.app.services.analytics import InvalidAnalyticsRange, get_sales_growth, get_sales_series
+from backend.app.services.forecasting import prioritize_restock
 from backend.app.services.products import list_products
 from backend.app.services.sales import product_sales_query, read_product_sales
 
@@ -198,11 +200,17 @@ def calculate_restock(session: Session, args: RestockArgs) -> ToolResult:
     }
 
 
+def restock_priorities(session: Session, args: RestockPriorityRequest) -> ToolResult:
+    return prioritize_restock(session, args).model_dump(mode="json")
+
+
 @dataclass(frozen=True)
 class Tool[T: BaseModel]:
     description: str
     arguments: type[T]
     execute: Callable[[Session, T], ToolResult]
+    label: str
+    summary: str
 
 
 class ToolInputError(Exception):
@@ -215,29 +223,48 @@ class ToolRegistry:
             "get_low_stock_products": Tool(
                 "List products whose current stock is strictly below threshold. Use pagination.",
                 LowStockArgs, low_stock,
+                "低庫存查詢", "依指定門檻找出庫存不足的商品。",
             ),
             "get_sales_summary": Tool(
                 "Summarize completed sales for a timezone-aware start (inclusive) and end "
                 "(exclusive). Optionally filter by product_id. Totals cover all pages.",
                 SalesArgs, sales_summary,
+                "銷售統計", "查詢指定期間的銷量和營收，可依商品篩選。",
             ),
             "get_sales_trend": Tool(
                 "Get time buckets and completed-sales totals in Taiwan time. A specific product "
                 "can be selected by one of exact SKU, exact name, or product ID. Use for time trends.",
                 SalesTrendArgs, sales_trend,
+                "銷量趨勢", "按時、日、月或年查看銷量與營收變化。",
             ),
             "get_sales_growth": Tool(
                 "Rank products whose completed units increased over the previous equally long "
                 "period. Products without a positive previous baseline are excluded. Use for growth ranks.",
                 SalesGrowthArgs, sales_growth,
+                "銷量成長排行", "比較相鄰等長期間的商品銷量成長。",
             ),
             "calculate_restock": Tool(
                 "Calculate restock recommendations from completed sales for timezone-aware start "
                 "(inclusive) and end (exclusive). Can combine stock_below and units_sold_above "
                 "(both strict) without looking up IDs first. Defaults: 14 lead days, 5 safety units.",
                 RestockArgs, calculate_restock,
+                "補貨計算", "依指定歷史期間和商品條件計算補貨數量。",
+            ),
+            "prioritize_restock": Tool(
+                "Rank products for replenishment from the latest 14 completed Taiwan days. Use when "
+                "asked what to restock first or for a replenishment priority list. Ranks pre-arrival "
+                "stockouts first, then earliest depletion, then larger lead-time shortage. "
+                "Defaults: 7 lead days, 5 safety units, top 3 (maximum 10).",
+                RestockPriorityRequest, restock_priorities,
+                "補貨優先排序", "優先列出交期前可能耗盡庫存的商品，附預估缺貨日、缺口與補貨量。",
             ),
         }
+
+    def catalog(self) -> list[dict[str, str]]:
+        return [
+            {"name": name, "label": tool.label, "description": tool.summary}
+            for name, tool in self._tools.items()
+        ]
 
     def definitions(self) -> list[dict[str, Any]]:
         return [

@@ -17,6 +17,46 @@ class ForecastRequest(BaseModel):
     safety_stock: int = Field(default=5, ge=0, le=1_000_000)
 
 
+class RestockPriorityRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    lead_days: int = Field(default=7, strict=True, ge=1, le=90)
+    safety_stock: int = Field(default=5, strict=True, ge=0, le=1_000_000)
+    limit: int = Field(default=3, strict=True, ge=1, le=10)
+
+
+class RestockProduct(BaseModel):
+    product_id: int
+    sku: str
+    name: str
+    stock: int
+
+
+class RestockPriorityItem(RestockProduct):
+    recent_units: int
+    stockout_on: date | None
+    stockout_before_arrival: bool
+    lead_shortfall: int
+    recommended_quantity: int
+
+
+class InsufficientRestockHistory(RestockProduct):
+    observed_days: int
+
+
+class RestockPriorityResult(BaseModel):
+    as_of: date
+    history_start: date
+    arrival_on: date
+    lead_days: int
+    safety_stock: int
+    evaluated_count: int
+    total: int
+    no_recent_sales_count: int
+    insufficient_history_count: int
+    items: list[RestockPriorityItem]
+    insufficient_history: list[InsufficientRestockHistory]
+
+
 class ForecastFilters(Pagination):
     model_config = ConfigDict(extra="forbid")
     product_id: PositiveId | None = None

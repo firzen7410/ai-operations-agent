@@ -1,4 +1,5 @@
 import json
+from datetime import timedelta
 from unittest.mock import Mock
 from uuid import uuid4
 
@@ -8,6 +9,8 @@ import pytest
 from backend.app.agent.orchestrator import MAX_TOOL_CALLS
 from backend.app.api.agent import get_provider
 from backend.app.main import app
+from backend.app.services import forecasting
+from backend.app.services.analytics import taipei_midnight, taipei_today
 from backend.app.services.llm import GroqProvider
 
 START = "2026-10-19T00:00:00Z"
@@ -24,11 +27,14 @@ def groq_mock(monkeypatch):
         yield handler
 
 
-def reply(*, text=None, calls=None):
-    return httpx.Response(
-        200,
-        json={"choices": [{"message": {"role": "assistant", "content": text, "tool_calls": calls}}]},
-    )
+def reply(*, text=None, calls=None, usage=None, finish_reason=None):
+    return httpx.Response(200, json={
+        "choices": [{
+            "message": {"role": "assistant", "content": text, "tool_calls": calls},
+            "finish_reason": finish_reason,
+        }],
+        "usage": usage,
+    })
 
 
 def tool_call(name, arguments, *, call_id="call_1"):
@@ -97,7 +103,7 @@ def test_agent_runs_tools_and_persists_restock_result(request_api, groq_mock):
     outgoing = [json.loads(call.args[0].content) for call in groq_mock.call_args_list]
     assert [tool["function"]["name"] for tool in outgoing[0]["tools"]] == [
         "get_low_stock_products", "get_sales_summary", "get_sales_trend", "get_sales_growth",
-        "calculate_restock",
+        "calculate_restock", "prioritize_restock",
     ]
     history = outgoing[-1]["messages"]
     assert [item["tool_call_id"] for item in history if item["role"] == "tool"] == [
@@ -105,6 +111,83 @@ def test_agent_runs_tools_and_persists_restock_result(request_api, groq_mock):
     ]
     assert json.loads(history[-1]["content"])["data"] == restock["result"]
     assert request_api("GET", f"/agent/runs/{run['id']}").json() == run
+
+
+def test_agent_prioritizes_restock_and_reports_registered_tools_and_usage(request_api, groq_mock, monkeypatch):
+    today = taipei_today()
+    as_of = today - timedelta(days=1)
+    monkeypatch.setattr(forecasting, "taipei_today", lambda: as_of)
+    history_start = as_of - timedelta(days=14)
+    history_time = taipei_midnight(history_start).isoformat()
+    early = taipei_midnight(history_start - timedelta(days=1)).isoformat()
+    create_product(request_api, "NEEDS-HISTORY", 0)
+    for sku, stock, quantity in (("AT-RISK", 0, 14), ("LOWER-GAP", 5, 28),
+                                 ("HIGHER-GAP", 7, 42), ("BUFFER", 14, 14)):
+        item = create_product(request_api, sku, stock)
+        create_order(request_api, item, quantity, ordered_at=history_time)
+        create_order(request_api, item, 100, status="cancelled", ordered_at=history_time)
+        create_order(request_api, item, 100, status="pending", ordered_at=history_time)
+        create_order(request_api, item, 100, ordered_at=taipei_midnight(as_of).isoformat())
+    no_sales = create_product(request_api, "NO-RECENT-SALES", 0)
+    create_order(request_api, no_sales, 100, ordered_at=early)
+
+    catalog = request_api("GET", "/agent/tools").json()
+    assert catalog[-1]["name"] == "prioritize_restock"
+    assert catalog[-1]["label"] == "補貨優先排序"
+    assert catalog[-1]["description"]
+    groq_mock.assert_not_called()
+    groq_mock.side_effect = [
+        reply(calls=[tool_call("prioritize_restock", {"lead_days": 10, "safety_stock": 5, "limit": 3})],
+              usage={"prompt_tokens": 100, "completion_tokens": 10, "total_tokens": 110}),
+        reply(text="建議依缺貨風險安排補貨。",
+              usage={"prompt_tokens": 150, "completion_tokens": 25, "total_tokens": 175}),
+    ]
+    run = request_api("POST", "/agent/runs", json={
+        "message": "交期 10 天，安全庫存 5 件，列出最急著補貨的 3 個商品。",
+    }).json()
+    assert run["status"] == "completed"
+    execution, = run["tool_executions"]
+    assert execution["status"] == "success", execution
+    result = execution["result"]
+    assert result["history_start"] == history_start.isoformat()
+    assert result["as_of"] == as_of.isoformat()
+    assert result["arrival_on"] == (as_of + timedelta(days=10)).isoformat()
+    assert result["evaluated_count"] == 6
+    assert result["total"] == 4
+    assert [item["sku"] for item in result["items"]] == ["AT-RISK", "HIGHER-GAP", "LOWER-GAP"]
+    assert [item["recent_units"] for item in result["items"]] == [14, 42, 28]
+    assert [item["lead_shortfall"] for item in result["items"]] == [10, 23, 15]
+    assert [item["recommended_quantity"] for item in result["items"]] == [15, 28, 20]
+    assert [item["stockout_on"] for item in result["items"]] == [
+        as_of.isoformat(), (as_of + timedelta(days=2)).isoformat(), (as_of + timedelta(days=2)).isoformat(),
+    ]
+    assert all(item["stockout_before_arrival"] for item in result["items"])
+    assert result["insufficient_history_count"] == result["no_recent_sales_count"] == 1
+    assert result["insufficient_history"][0]["sku"] == "NEEDS-HISTORY"
+    assert run["token_usage"]["totals"] == {"prompt_tokens": 250, "completion_tokens": 35, "total_tokens": 285}
+    assert run["token_usage"]["complete"] is True
+    history = request_api("GET", "/agent/runs", params={"tool_name": "prioritize_restock"}).json()
+    assert history["items"][0]["token_usage"] == run["token_usage"]
+    outgoing = json.loads(groq_mock.call_args_list[0].args[0].content)
+    assert [item["name"] for item in catalog] == [tool["function"]["name"] for tool in outgoing["tools"]]
+    assert "For replenishment priority" in outgoing["messages"][0]["content"]
+    assert request_api("GET", "/forecasts").json()["total"] == 0
+
+
+def test_agent_rejects_invalid_restock_priorities_and_marks_partial_token_counts(request_api, groq_mock):
+    groq_mock.side_effect = [
+        reply(calls=[tool_call("prioritize_restock", {"lead_days": 0, "limit": 100})]),
+        reply(text="", finish_reason="length",
+              usage={"prompt_tokens": 31, "completion_tokens": 4, "total_tokens": 35}),
+    ]
+    run = request_api("POST", "/agent/runs", json={"message": "補貨優先排序"}).json()
+    assert run["status"] == "failed"
+    assert run["token_usage"]["complete"] is False
+    assert run["token_usage"]["totals"]["total_tokens"] == 35
+    assert [entry["round"] for entry in run["token_usage"]["rounds"]] == [2]
+    execution, = run["tool_executions"]
+    assert execution["status"] == "failed"
+    assert execution["arguments"] is None
 
 
 def test_agent_product_trends_and_growth_use_completed_sales(request_api, groq_mock):
