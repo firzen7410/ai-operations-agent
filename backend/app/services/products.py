@@ -1,9 +1,12 @@
+from pathlib import Path
+
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from backend.app.models import Product, ProductCategory
 from backend.app.schemas.product import ProductCategoryCreate, ProductCreate, ProductFilters, ProductUpdate
+from backend.app.services import product_publication as publication
 from backend.app.services.errors import ConflictError, NotFoundError, is_constraint_error
 
 
@@ -75,8 +78,10 @@ def update_product(session: Session, product_id: int, changes: ProductUpdate) ->
     return save_product(session, product)
 
 
-def delete_product(session: Session, product_id: int) -> None:
-    session.delete(get_product(session, product_id))
+def delete_product(session: Session, directory: Path, product_id: int) -> None:
+    product = publication.lock_product(session, product_id)
+    images = [image.id for image in publication.list_images(session, product_id)]
+    session.delete(product)
     try:
         session.commit()
     except IntegrityError as exc:
@@ -86,6 +91,12 @@ def delete_product(session: Session, product_id: int) -> None:
         ):
             raise ConflictError("Product is referenced by an order") from exc
         raise
+    for image_id in images:
+        try:
+            publication.remove_image_file(directory, product_id, image_id)
+        except publication.ImageStorageError:
+            # The deletion is committed and the orphan file cannot be served.
+            continue
 
 
 def list_categories(session: Session) -> list[ProductCategory]:

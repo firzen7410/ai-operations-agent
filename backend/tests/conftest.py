@@ -16,6 +16,7 @@ from backend.scripts.init_db import initialize_database
 def api_database(tmp_path, monkeypatch):
     database_url = URL.create("sqlite", database=str(tmp_path / "test.db")).render_as_string()
     monkeypatch.setenv("DATABASE_URL", database_url)
+    monkeypatch.setenv("PRODUCT_IMAGE_DIR", str(tmp_path / "product-images"))
     monkeypatch.setenv("DEV_LOGIN_ENABLED", "false")
     monkeypatch.setenv("SESSION_COOKIE_SECURE", "true")
     engine = build_engine(database_url)

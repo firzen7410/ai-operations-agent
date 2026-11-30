@@ -2,6 +2,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Query, Response, status
 
+from backend.app.api.product_images import ImageDirectory
 from backend.app.db import DbSession
 from backend.app.models import Product, ProductCategory
 from backend.app.schemas.common import Page, PositiveId
@@ -36,8 +37,8 @@ def update_product(product_id: PositiveId, changes: ProductUpdate, session: DbSe
 
 
 @router.delete("/{product_id}", status_code=status.HTTP_204_NO_CONTENT)
-def delete_product(product_id: PositiveId, session: DbSession) -> Response:
-    products.delete_product(session, product_id)
+def delete_product(product_id: PositiveId, session: DbSession, directory: ImageDirectory) -> Response:
+    products.delete_product(session, directory, product_id)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 

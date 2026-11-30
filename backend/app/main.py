@@ -11,12 +11,14 @@ from backend.app.api.anomalies import router as anomalies_router
 from backend.app.api.auth import require_admin, router as auth_router
 from backend.app.api.forecasts import router as forecasts_router
 from backend.app.api.orders import router as orders_router
+from backend.app.api.product_images import admin_router as product_images_router, public_router as public_images_router
 from backend.app.api.products import categories_router, router as products_router
 from backend.app.api.reports import router as reports_router
 from backend.app.api.sales import router as sales_router
 from backend.app.config import Settings
 from backend.app.db import build_engine
 from backend.app.services.errors import ConflictError, NotFoundError
+from backend.app.services.product_publication import ImageStorageError
 
 
 @asynccontextmanager
@@ -37,6 +39,7 @@ app = FastAPI(title="AI Operations Agent", lifespan=lifespan)
 admin_router = APIRouter(dependencies=[Depends(require_admin)])
 admin_router.include_router(products_router)
 admin_router.include_router(categories_router)
+admin_router.include_router(product_images_router)
 admin_router.include_router(orders_router)
 admin_router.include_router(sales_router)
 admin_router.include_router(agent_router)
@@ -46,6 +49,7 @@ admin_router.include_router(forecasts_router)
 admin_router.include_router(reports_router)
 app.include_router(admin_router)
 app.include_router(auth_router)
+app.include_router(public_images_router)
 
 
 @app.exception_handler(NotFoundError)
@@ -56,6 +60,11 @@ def handle_not_found(_request: Request, exc: NotFoundError) -> JSONResponse:
 @app.exception_handler(ConflictError)
 def handle_conflict(_request: Request, exc: ConflictError) -> JSONResponse:
     return JSONResponse(status_code=status.HTTP_409_CONFLICT, content={"detail": str(exc)})
+
+
+@app.exception_handler(ImageStorageError)
+def handle_image_storage_error(_request: Request, exc: ImageStorageError) -> JSONResponse:
+    return JSONResponse(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, content={"detail": str(exc)})
 
 
 @app.get("/health", tags=["System"])

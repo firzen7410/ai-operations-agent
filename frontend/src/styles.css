@@ -109,6 +109,9 @@ pre { background: #f4f7f7; padding: 7px; border-radius: 5px; max-height: 200px; 
 .editor, .data-panel { padding: 18px; }
 .editor, .order-detail { margin-bottom: 14px; }
 .editor h2 { margin-bottom: 12px; }
+.product-images { display: flex; flex-wrap: wrap; gap: 12px; padding: 0; list-style: none; }
+.product-images li { display: grid; gap: 6px; width: 130px; }
+.product-images img { width: 100%; aspect-ratio: 1; object-fit: contain; background: var(--soft); border-radius: 8px; }
 .form-grid, .filter-form { display: grid; gap: 10px; grid-template-columns: repeat(3, minmax(0, 1fr)) auto; align-items: end; }
 .form-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .filter-form { margin-bottom: 15px; }
