@@ -13,6 +13,56 @@ def utc_now() -> datetime:
     return datetime.now(UTC).replace(tzinfo=None)
 
 
+class AccountRole(StrEnum):
+    CUSTOMER = "customer"
+    ADMIN = "admin"
+
+
+class Account(Base):
+    __tablename__ = "accounts"
+    __table_args__ = (
+        CheckConstraint("role IN ('customer', 'admin')", name="ck_accounts_role"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    role: Mapped[str] = mapped_column(String(8), server_default=AccountRole.CUSTOMER)
+
+
+class AccountSession(Base):
+    __tablename__ = "account_sessions"
+
+    token_hash: Mapped[str] = mapped_column(String(64), primary_key=True)
+    account_id: Mapped[int] = mapped_column(ForeignKey("accounts.id", ondelete="CASCADE"))
+    role: Mapped[str] = mapped_column(String(8))
+    expires_at: Mapped[datetime] = mapped_column(index=True)
+
+
+class DevLoginCode(Base):
+    __tablename__ = "dev_login_codes"
+
+    code_hash: Mapped[str] = mapped_column(String(64), primary_key=True)
+    account_id: Mapped[int] = mapped_column(ForeignKey("accounts.id", ondelete="CASCADE"))
+    role: Mapped[str] = mapped_column(String(8))
+    expires_at: Mapped[datetime] = mapped_column(index=True)
+
+
+class AdminGrantAudit(Base):
+    __tablename__ = "admin_grant_audit"
+    __table_args__ = (
+        CheckConstraint(
+            "result IN ('granted', 'already_admin', 'account_not_found')",
+            name="ck_admin_grant_audit_result",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    operator: Mapped[str] = mapped_column(String(200))
+    # Keep the requested ID even when the account does not exist.
+    account_id: Mapped[int]
+    result: Mapped[str] = mapped_column(String(20))
+    created_at: Mapped[datetime] = mapped_column(default=utc_now)
+
+
 class Product(Base):
     __tablename__ = "products"
     __table_args__ = (

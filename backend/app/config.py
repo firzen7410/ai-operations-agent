@@ -18,6 +18,8 @@ class Settings(BaseSettings):
     )
 
     database_url: str = Field(default_factory=local_database_url)
+    session_cookie_secure: bool = True
+    dev_login_enabled: bool = False
     llm_provider: Literal["groq"] = "groq"
     groq_api_key: SecretStr | None = None
     groq_model: str = Field(default="openai/gpt-oss-20b", min_length=1, max_length=128)

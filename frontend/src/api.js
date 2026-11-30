@@ -1,12 +1,27 @@
+let csrfToken = null
+
+export function setCsrfToken(token) {
+  csrfToken = token
+}
+
 export async function api(path, { method = 'GET', body, signal } = {}) {
+  const requestToken = csrfToken
+  const headers = {}
+  if (body !== undefined) headers['Content-Type'] = 'application/json'
+  if (requestToken && !['GET', 'HEAD', 'OPTIONS'].includes(method)) {
+    headers['X-CSRF-Token'] = requestToken
+  }
   const response = await fetch('/api' + path, {
     method,
     signal,
-    headers: body === undefined ? undefined : { 'Content-Type': 'application/json' },
+    headers,
     body: body === undefined ? undefined : JSON.stringify(body),
   })
 
   if (!response.ok) {
+    if (response.status === 401 && requestToken && requestToken === csrfToken && !path.startsWith('/auth/')) {
+      window.dispatchEvent(new Event('ops-session-expired'))
+    }
     const { detail } = await response.json().catch(() => ({}))
     const message = typeof detail === 'string' ? detail : detail?.[0]?.msg
     throw new Error(message || `API 請求失敗（HTTP ${response.status}）。`)
