@@ -11,7 +11,7 @@ from backend.app.services import account_access as access
 from backend.scripts import manage_accounts
 
 ADMIN_READ_ROUTES = (
-    "/products", "/orders", "/sales/summary", "/agent/tools", "/dashboard/summary",
+    "/products", "/product-categories", "/orders", "/sales/summary", "/agent/tools", "/dashboard/summary",
     "/analytics/inventory", "/anomalies", "/forecasts", "/reports",
 )
 
@@ -30,6 +30,9 @@ def test_existing_admin_routes_reject_anonymous_and_customer(api_database, anony
         assert anonymous_api("GET", path).status_code == 401
         assert anonymous_api("GET", path, cookies=cookies).status_code == 403
     assert anonymous_api("POST", "/products", cookies=cookies, headers=headers, json={}).status_code == 403
+    assert anonymous_api(
+        "POST", "/product-categories", cookies=cookies, headers=headers, json={"name": "Kitchen"},
+    ).status_code == 403
     assert anonymous_api("GET", "/health").status_code == 200
 
 

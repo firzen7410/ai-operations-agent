@@ -11,7 +11,7 @@ from backend.app.api.anomalies import router as anomalies_router
 from backend.app.api.auth import require_admin, router as auth_router
 from backend.app.api.forecasts import router as forecasts_router
 from backend.app.api.orders import router as orders_router
-from backend.app.api.products import router as products_router
+from backend.app.api.products import categories_router, router as products_router
 from backend.app.api.reports import router as reports_router
 from backend.app.api.sales import router as sales_router
 from backend.app.config import Settings
@@ -36,6 +36,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 app = FastAPI(title="AI Operations Agent", lifespan=lifespan)
 admin_router = APIRouter(dependencies=[Depends(require_admin)])
 admin_router.include_router(products_router)
+admin_router.include_router(categories_router)
 admin_router.include_router(orders_router)
 admin_router.include_router(sales_router)
 admin_router.include_router(agent_router)

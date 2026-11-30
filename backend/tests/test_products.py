@@ -67,3 +67,48 @@ def test_product_search_and_pagination(request_api):
     assert request_api(
         "GET", "/products", params={"min_stock": 9, "max_stock": 5}
     ).status_code == 422
+
+
+def test_admin_can_manage_categories_fulfillment_and_orders(request_api):
+    assert request_api("GET", "/product-categories").json() == []
+    category = request_api("POST", "/product-categories", json={"name": " 餐廚用品 "})
+    assert category.status_code == 201
+    category_id = category.json()["id"]
+    assert request_api("GET", "/product-categories").json() == [{"id": category_id, "name": "餐廚用品"}]
+    assert request_api("POST", "/product-categories", json={"name": "餐廚用品"}).status_code == 409
+    assert request_api("POST", "/product-categories", json={"name": " "}).status_code == 422
+    assert request_api("POST", "/products", json={
+        "sku": "NEW", "name": "New product", "price": "9.90",
+    }).json()["stock"] == 0
+
+    product = create_product(request_api).json()
+    assert (product["category_id"], product["fulfillment_type"], product["accepts_orders"]) == (
+        None, "procurement", False,
+    )
+    path = f"/products/{product['id']}"
+    first = request_api("PATCH", path, json={
+        "category_id": category_id, "fulfillment_type": "in_stock", "accepts_orders": True,
+    })
+    assert first.status_code == 200
+    assert (first.json()["category_id"], first.json()["stock"], first.json()["accepts_orders"]) == (
+        category_id, 5, True,
+    )
+    assert request_api("PATCH", path, json={"stock": 7, "price": "20.50"}).status_code == 200
+    assert request_api("PATCH", path, json={
+        "category_id": None, "fulfillment_type": "procurement", "accepts_orders": False,
+    }).status_code == 200
+    product = request_api("GET", path).json()
+    assert (product["category_id"], product["stock"], product["price"], product["accepts_orders"]) == (
+        None, 7, "20.50", False,
+    )
+
+
+def test_invalid_catalog_updates_leave_existing_product_intact(request_api):
+    assert create_product(request_api, category_id=999).status_code == 404
+    product = create_product(request_api).json()
+    path = f"/products/{product['id']}"
+    assert request_api("PATCH", path, json={"category_id": 999, "stock": 0}).status_code == 404
+    assert request_api("PATCH", path, json={"category_id": 0}).status_code == 422
+    assert request_api("PATCH", path, json={"fulfillment_type": "unknown"}).status_code == 422
+    assert request_api("PATCH", path, json={"accepts_orders": "true"}).status_code == 422
+    assert request_api("GET", path).json() == product
