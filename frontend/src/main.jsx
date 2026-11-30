@@ -7,6 +7,7 @@ import { ForecastsPage } from './pages/Forecasts.jsx'
 import { ProductsPage } from './pages/Products.jsx'
 import { OrdersPage } from './pages/Orders.jsx'
 import { ReportsPage } from './pages/Reports.jsx'
+import { ShopPage } from './pages/Shop.jsx'
 import './styles.css'
 
 const views = [
@@ -65,6 +66,7 @@ function OperationsApp({ logout, busy, error }) {
               <span aria-hidden="true">{icon}</span>{label}
             </a>
           ))}
+          <a href="/shop" className="nav-link">客戶商城</a>
         </nav>
         <button className="account-logout" onClick={logout} disabled={busy}>登出</button>
       </aside>
@@ -81,8 +83,9 @@ function OperationsApp({ logout, busy, error }) {
   )
 }
 
+const publicShop = /^\/shop(?:\/|$)/.test(window.location.pathname)
 createRoot(document.getElementById('root')).render(
   <StrictMode>
-    <AccountAccess>{(account) => <OperationsApp {...account} />}</AccountAccess>
+    {publicShop ? <ShopPage /> : <AccountAccess>{(account) => <OperationsApp {...account} />}</AccountAccess>}
   </StrictMode>,
 )
