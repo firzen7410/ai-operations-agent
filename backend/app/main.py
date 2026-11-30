@@ -11,10 +11,11 @@ from backend.app.api.anomalies import router as anomalies_router
 from backend.app.api.auth import require_admin, router as auth_router
 from backend.app.api.forecasts import router as forecasts_router
 from backend.app.api.orders import router as orders_router
-from backend.app.api.product_images import admin_router as product_images_router, public_router as public_images_router
+from backend.app.api.product_images import admin_router as product_images_router
 from backend.app.api.products import categories_router, router as products_router
 from backend.app.api.reports import router as reports_router
 from backend.app.api.sales import router as sales_router
+from backend.app.api.shop import router as shop_router
 from backend.app.config import Settings
 from backend.app.db import build_engine
 from backend.app.services.errors import ConflictError, NotFoundError
@@ -49,7 +50,7 @@ admin_router.include_router(forecasts_router)
 admin_router.include_router(reports_router)
 app.include_router(admin_router)
 app.include_router(auth_router)
-app.include_router(public_images_router)
+app.include_router(shop_router)
 
 
 @app.exception_handler(NotFoundError)

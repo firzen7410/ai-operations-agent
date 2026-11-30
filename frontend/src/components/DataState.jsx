@@ -11,7 +11,7 @@ export function useResource(path) {
     api(path, { signal: controller.signal }).then((data) => {
       if (!controller.signal.aborted) setState({ path, data })
     }).catch((error) => {
-      if (!controller.signal.aborted) setState({ path, error: error.message })
+      if (!controller.signal.aborted) setState({ path, error: error.message, status: error.status })
     })
     return () => controller.abort()
   }, [path, version])

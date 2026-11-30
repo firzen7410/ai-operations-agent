@@ -68,6 +68,7 @@ export function AccountAccess({ children }) {
   return (
     <main className="panel account-access" aria-busy={busy}>
       <h1>營運後台</h1>
+      <a href="/shop">前往客戶商城</a>
       {error && <p className="error" role="alert">{error}</p>}
       {!session && (error ? (
         <button onClick={() => { setError(''); setRetry((count) => count + 1) }}>重試</button>

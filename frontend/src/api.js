@@ -25,7 +25,9 @@ export async function api(path, { method = 'GET', body, signal } = {}) {
     }
     const { detail } = await response.json().catch(() => ({}))
     const message = typeof detail === 'string' ? detail : detail?.[0]?.msg
-    throw new Error(message || `API 請求失敗（HTTP ${response.status}）。`)
+    const error = new Error(message || `API 請求失敗（HTTP ${response.status}）。`)
+    error.status = response.status
+    throw error
   }
   return response.status === 204 ? null : response.json()
 }
