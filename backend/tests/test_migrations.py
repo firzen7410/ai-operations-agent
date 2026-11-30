@@ -14,7 +14,7 @@ from backend.app.models import (
 )
 from backend.scripts.init_db import CORE_TABLES, LegacySchemaError, initialize_database
 
-HEAD = "0008_weekly_reports"
+HEAD = "0009_account_access"
 RUN_ID = UUID("a0a872de-3046-4259-81a8-47ea6eec9701")
 PROPOSAL_ID = UUID("e49bafbc-e552-4bf3-90f8-92db78c371a6")
 

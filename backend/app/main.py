@@ -2,12 +2,13 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
 import httpx
-from fastapi import FastAPI, Request, status
+from fastapi import APIRouter, Depends, FastAPI, Request, status
 from fastapi.responses import JSONResponse
 
 from backend.app.api.agent import router as agent_router
 from backend.app.api.analytics import router as analytics_router
 from backend.app.api.anomalies import router as anomalies_router
+from backend.app.api.auth import require_admin, router as auth_router
 from backend.app.api.forecasts import router as forecasts_router
 from backend.app.api.orders import router as orders_router
 from backend.app.api.products import router as products_router
@@ -33,14 +34,17 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 
 
 app = FastAPI(title="AI Operations Agent", lifespan=lifespan)
-app.include_router(products_router)
-app.include_router(orders_router)
-app.include_router(sales_router)
-app.include_router(agent_router)
-app.include_router(analytics_router)
-app.include_router(anomalies_router)
-app.include_router(forecasts_router)
-app.include_router(reports_router)
+admin_router = APIRouter(dependencies=[Depends(require_admin)])
+admin_router.include_router(products_router)
+admin_router.include_router(orders_router)
+admin_router.include_router(sales_router)
+admin_router.include_router(agent_router)
+admin_router.include_router(analytics_router)
+admin_router.include_router(anomalies_router)
+admin_router.include_router(forecasts_router)
+admin_router.include_router(reports_router)
+app.include_router(admin_router)
+app.include_router(auth_router)
 
 
 @app.exception_handler(NotFoundError)

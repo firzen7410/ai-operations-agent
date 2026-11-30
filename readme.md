@@ -20,3 +20,30 @@ AI Operations Agent 是為單一 LINE 代購店家開發的商城與營運後台
 ## 專案規劃
 
 [使用者故事與驗收標準](docs/requirement.md) · [系統設計](docs/design.md) · [開發任務](docs/task.md)
+
+## 本機後台登入
+
+管理 API 需要管理者工作階段。T-01 提供本機測試登入，LINE 串接排在 T-10。
+
+先在專案根目錄執行。以下 PowerShell 環境變數只套用至目前視窗，並假設已依 `pyproject.toml` 安裝 Poetry 依賴。
+
+```powershell
+poetry run python -m backend.scripts.init_db
+$env:DEV_LOGIN_ENABLED = 'true'
+$env:SESSION_COOKIE_SECURE = 'false'
+poetry run python -m backend.scripts.manage_accounts create-dev-account
+```
+
+使用上一個指令輸出的帳號 ID。下例的帳號 ID 為 `1`。
+
+```powershell
+poetry run python -m backend.scripts.manage_accounts grant-admin 1
+poetry run python -m backend.scripts.manage_accounts issue-dev-code 1
+poetry run uvicorn backend.app.main:app --host 127.0.0.1 --port 8000
+```
+
+另開視窗進入 `frontend/`。安裝前端依賴後，執行 `npm run dev -- --host 127.0.0.1`，開啟 `http://127.0.0.1:5173` 並貼上登入碼。登入碼有效五分鐘，只能使用一次。登入後的工作階段有效八小時，登出會立即撤銷工作階段。若需要補發登入碼，可在另一個 PowerShell 視窗設定 `DEV_LOGIN_ENABLED=true`，指定相同資料庫，再執行 `issue-dev-code`。
+
+要驗證客戶權限，可對新建立的客戶帳號直接簽發登入碼。客戶可登入查看自己的身分，呼叫管理 API 時會收到 `403`。受保護的寫入 API 需要工作階段 Cookie 和 `X-CSRF-Token` 標頭，前端會自動帶入。API 測試工具可從登入回應或 `GET /auth/session` 取得 CSRF 憑證。
+
+部署環境保留 `DEV_LOGIN_ENABLED=false`、`SESSION_COOKIE_SECURE=true`，並透過 HTTPS 使用後台。只有具備部署 Shell 與對應資料庫存取權的維護者可執行 `grant-admin`。每次授權指令會在 `admin_grant_audit` 記錄 Shell 操作者、帳號 ID、時間與結果。授權後須重新登入。

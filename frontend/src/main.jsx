@@ -1,5 +1,6 @@
 import { StrictMode, useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
+import { AccountAccess } from './components/AccountAccess.jsx'
 import { AgentPage } from './pages/Agent.jsx'
 import { DashboardPage } from './pages/Dashboard.jsx'
 import { ForecastsPage } from './pages/Forecasts.jsx'
@@ -21,7 +22,7 @@ function currentLocation() {
   return window.location.pathname + window.location.search
 }
 
-function App() {
+function OperationsApp({ logout, busy, error }) {
   const [location, setLocation] = useState(currentLocation)
   const url = new URL(location, window.location.origin)
   const pathname = url.pathname.replace(/\/$/, '') || '/'
@@ -65,8 +66,10 @@ function App() {
             </a>
           ))}
         </nav>
+        <button className="account-logout" onClick={logout} disabled={busy}>登出</button>
       </aside>
       <main className="workspace">
+        {error && <p className="error" role="alert">{error}</p>}
         {page === '/' && <DashboardPage onNavigate={navigate} />}
         {page === '/forecasts' && <ForecastsPage />}
         <div hidden={page !== '/agent'}><AgentPage active={page === '/agent'} /></div>
@@ -78,4 +81,8 @@ function App() {
   )
 }
 
-createRoot(document.getElementById('root')).render(<StrictMode><App /></StrictMode>)
+createRoot(document.getElementById('root')).render(
+  <StrictMode>
+    <AccountAccess>{(account) => <OperationsApp {...account} />}</AccountAccess>
+  </StrictMode>,
+)

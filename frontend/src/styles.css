@@ -58,6 +58,10 @@ nav { display: grid; gap: 6px; }
 .page-heading p, .panel-heading p { color: var(--muted); }
 .page-heading > div p { margin-top: 8px; }
 .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 15px; box-shadow: 0 4px 14px #16384806; min-width: 0; }
+.account-access { display: grid; gap: 16px; width: min(420px, calc(100% - 32px)); margin: 12vh auto 0; padding: 24px; }
+.account-access form { display: grid; gap: 12px; }
+.account-access button { justify-self: start; }
+.account-logout { margin-top: 16px; }
 .panel-heading { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 17px 21px; border-bottom: 1px solid var(--line); }
 h2 { font-size: 1.05rem; }
 h3 { font-size: 1rem; }
