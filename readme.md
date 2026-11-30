@@ -47,3 +47,11 @@ poetry run uvicorn backend.app.main:app --host 127.0.0.1 --port 8000
 要驗證客戶權限，可對新建立的客戶帳號直接簽發登入碼。客戶可登入查看自己的身分，呼叫管理 API 時會收到 `403`。受保護的寫入 API 需要工作階段 Cookie 和 `X-CSRF-Token` 標頭，前端會自動帶入。API 測試工具可從登入回應或 `GET /auth/session` 取得 CSRF 憑證。
 
 部署環境保留 `DEV_LOGIN_ENABLED=false`、`SESSION_COOKIE_SECURE=true`，並透過 HTTPS 使用後台。只有具備部署 Shell 與對應資料庫存取權的維護者可執行 `grant-admin`。每次授權指令會在 `admin_grant_audit` 記錄 Shell 操作者、帳號 ID、時間與結果。授權後須重新登入。
+
+## 後台商品管理
+
+更新後先執行 `poetry run python -m backend.scripts.init_db`，套用 Alembic 遷移 `0010_product_management`。既有商品保留售價與庫存，初始為待分類、待採購、停止接單。
+
+登入後進入「商品管理」。先使用「新增分類」，再於新增或編輯商品時選擇分類、供貨類型及接單狀態。新商品預設為待採購且停止接單。選擇「現貨」後可編輯現貨數量，切換供貨類型會保留庫存。既有訂單維持原成交單價。
+
+接單狀態會保存於商品資料。商城上架與圖片由 T-12 提供，商城下單時的接單驗證由 T-04 接續。

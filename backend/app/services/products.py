@@ -2,8 +2,8 @@ from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from backend.app.models import Product
-from backend.app.schemas.product import ProductCreate, ProductFilters, ProductUpdate
+from backend.app.models import Product, ProductCategory
+from backend.app.schemas.product import ProductCategoryCreate, ProductCreate, ProductFilters, ProductUpdate
 from backend.app.services.errors import ConflictError, NotFoundError, is_constraint_error
 
 
@@ -40,13 +40,18 @@ def save_product(session: Session, product: Product) -> Product:
         session.rollback()
         if is_constraint_error(exc, sqlite_code="SQLITE_CONSTRAINT_UNIQUE", constraint="uq_products_sku"):
             raise ConflictError("SKU already exists") from exc
+        if is_constraint_error(
+            exc, sqlite_code="SQLITE_CONSTRAINT_FOREIGNKEY", constraint="fk_products_category_id"
+        ):
+            raise NotFoundError("Product category not found") from exc
         raise
     return product
 
 
 def create_product(session: Session, data: ProductCreate) -> Product:
     product = Product(
-        sku=data.sku, name=data.name, price_cents=int(data.price * 100), stock=data.stock
+        sku=data.sku, name=data.name, price_cents=int(data.price * 100), stock=data.stock,
+        category_id=data.category_id, fulfillment_type=data.fulfillment_type, accepts_orders=data.accepts_orders,
     )
     return save_product(session, product)
 
@@ -61,6 +66,12 @@ def update_product(session: Session, product_id: int, changes: ProductUpdate) ->
         product.price_cents = int(changes["price"] * 100)
     if "stock" in changes:
         product.stock = changes["stock"]
+    if "category_id" in changes:
+        product.category_id = changes["category_id"]
+    if "fulfillment_type" in changes:
+        product.fulfillment_type = changes["fulfillment_type"]
+    if "accepts_orders" in changes:
+        product.accepts_orders = changes["accepts_orders"]
     return save_product(session, product)
 
 
@@ -75,3 +86,22 @@ def delete_product(session: Session, product_id: int) -> None:
         ):
             raise ConflictError("Product is referenced by an order") from exc
         raise
+
+
+def list_categories(session: Session) -> list[ProductCategory]:
+    return list(session.scalars(select(ProductCategory).order_by(ProductCategory.name, ProductCategory.id)))
+
+
+def create_category(session: Session, data: ProductCategoryCreate) -> ProductCategory:
+    category = ProductCategory(name=data.name)
+    session.add(category)
+    try:
+        session.commit()
+    except IntegrityError as exc:
+        session.rollback()
+        if is_constraint_error(
+            exc, sqlite_code="SQLITE_CONSTRAINT_UNIQUE", constraint="uq_product_categories_name"
+        ):
+            raise ConflictError("Product category already exists") from exc
+        raise
+    return category

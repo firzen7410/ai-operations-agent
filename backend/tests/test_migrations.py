@@ -3,18 +3,19 @@ from uuid import UUID
 import pytest
 from alembic import command
 from alembic.config import Config
-from sqlalchemy import DateTime, bindparam, inspect, select, text
+from sqlalchemy import DateTime, MetaData, Table, bindparam, inspect, select, text
 from sqlalchemy.engine import URL
 from sqlalchemy.orm import Session
 
 from backend.app.config import PROJECT_ROOT
 from backend.app.db import Base, build_engine
 from backend.app.models import (
-    AgentRun, Order, OrderItem, OrderStatus, Product, StockAdjustmentProposal, ToolExecution, utc_now,
+    AgentRun, Order, OrderItem, OrderStatus, Product, ProductCategory, StockAdjustmentProposal,
+    ToolExecution, utc_now,
 )
 from backend.scripts.init_db import CORE_TABLES, LegacySchemaError, initialize_database
 
-HEAD = "0009_account_access"
+HEAD = "0010_product_management"
 RUN_ID = UUID("a0a872de-3046-4259-81a8-47ea6eec9701")
 PROPOSAL_ID = UUID("e49bafbc-e552-4bf3-90f8-92db78c371a6")
 
@@ -40,6 +41,14 @@ def test_migrate_empty_database(migration_db):
     command.check(config)
 
 
+def insert_historical_product(session):
+    products = Table("products", MetaData(), autoload_with=session.connection())
+    session.execute(products.insert().values(
+        id=1, sku="LEGACY", name="舊商品", price_cents=990, stock=8,
+        created_at=utc_now(), updated_at=utc_now(),
+    ))
+
+
 @pytest.mark.parametrize("has_agent_tables", [False, True])
 def test_adopt_legacy_database_and_preserve_data(migration_db, has_agent_tables):
     config = Config(str(PROJECT_ROOT / "alembic.ini"))
@@ -47,9 +56,7 @@ def test_adopt_legacy_database_and_preserve_data(migration_db, has_agent_tables)
     with migration_db.begin() as connection:
         connection.exec_driver_sql("DROP TABLE alembic_version")
     with Session(migration_db) as session, session.begin():
-        product = Product(id=1, sku="LEGACY", name="舊商品", price_cents=990, stock=8)
-        session.add(product)
-        session.flush()
+        insert_historical_product(session)
         session.add(Order(
             id=1, status=OrderStatus.COMPLETED, ordered_at=utc_now(),
             items=[OrderItem(product_id=1, quantity=3, unit_price_cents=990)],
@@ -69,7 +76,11 @@ def test_adopt_legacy_database_and_preserve_data(migration_db, has_agent_tables)
     assert initialize_database(migration_db) == HEAD
 
     with Session(migration_db) as session:
-        assert session.get(Product, 1).sku == "LEGACY"
+        product = session.get(Product, 1)
+        assert (product.sku, product.stock, product.price_cents) == ("LEGACY", 8, 990)
+        assert (product.category_id, product.fulfillment_type, product.accepts_orders) == (
+            None, "procurement", False,
+        )
         assert session.get(Order, 1).items[0].quantity == 3
         assert session.get(Order, 1).items[0].unit_price_cents == 990
         run = session.get(AgentRun, RUN_ID)
@@ -114,7 +125,7 @@ def test_review_migration_preserves_existing_pending_proposals(migration_db):
     command.upgrade(config, "0003_stock_adjustment")
     with Session(migration_db) as session, session.begin():
         insert_historical_run(session, "調整庫存")
-        session.add(Product(id=1, sku="LEGACY", name="舊商品", price_cents=990, stock=8))
+        insert_historical_product(session)
     with migration_db.begin() as connection:
         connection.execute(
             text(
@@ -137,9 +148,15 @@ def test_review_migration_preserves_existing_pending_proposals(migration_db):
         assert session.get(Product, 1).stock == 8
 
 
+def create_unversioned_core_schema(migration_db):
+    config = Config(str(PROJECT_ROOT / "alembic.ini"))
+    command.upgrade(config, "0001_operations")
+    with migration_db.begin() as connection:
+        connection.exec_driver_sql("DROP TABLE alembic_version")
+
+
 def test_reject_drifted_legacy_schema_without_stamping(migration_db):
-    tables = [Base.metadata.tables[name] for name in CORE_TABLES]
-    Base.metadata.create_all(migration_db, tables=tables)
+    create_unversioned_core_schema(migration_db)
     with migration_db.begin() as conn:
         conn.exec_driver_sql("DROP INDEX ix_products_stock")
 
@@ -160,8 +177,7 @@ def test_reject_unrecognized_schema_without_migrating(migration_db):
 
 
 def test_failed_legacy_upgrade_rolls_back_tables_and_revision(migration_db, monkeypatch):
-    tables = [Base.metadata.tables[name] for name in CORE_TABLES]
-    Base.metadata.create_all(migration_db, tables=tables)
+    create_unversioned_core_schema(migration_db)
     upgrade = command.upgrade
 
     def fail_after_upgrade(config, revision):
@@ -175,3 +191,29 @@ def test_failed_legacy_upgrade_rolls_back_tables_and_revision(migration_db, monk
         initialize_database(migration_db)
 
     assert set(inspect(migration_db).get_table_names()) == CORE_TABLES
+
+
+def test_product_management_downgrade_preserves_historical_order_items(migration_db):
+    config = Config(str(PROJECT_ROOT / "alembic.ini"))
+    command.upgrade(config, "head")
+    with Session(migration_db) as session, session.begin():
+        category = ProductCategory(name="Kitchen")
+        session.add(category)
+        session.flush()
+        product = Product(sku="LEGACY", name="Filter", stock=8, price_cents=990, category_id=category.id)
+        session.add(product)
+        session.flush()
+        session.add(Order(
+            status=OrderStatus.COMPLETED, ordered_at=utc_now(),
+            items=[OrderItem(product_id=product.id, quantity=3, unit_price_cents=990)],
+        ))
+
+    command.downgrade(config, "0009_account_access")
+    assert "product_categories" not in inspect(migration_db).get_table_names()
+    command.upgrade(config, "head")
+
+    with Session(migration_db) as session:
+        item = session.scalar(select(OrderItem))
+        assert (item.quantity, item.unit_price_cents, item.product.stock, item.product.category_id) == (
+            3, 990, 8, None,
+        )

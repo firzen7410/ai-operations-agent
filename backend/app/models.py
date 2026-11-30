@@ -63,12 +63,29 @@ class AdminGrantAudit(Base):
     created_at: Mapped[datetime] = mapped_column(default=utc_now)
 
 
+class FulfillmentType(StrEnum):
+    PROCUREMENT = "procurement"
+    IN_STOCK = "in_stock"
+
+
+class ProductCategory(Base):
+    __tablename__ = "product_categories"
+    __table_args__ = (UniqueConstraint("name", name="uq_product_categories_name"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(200))
+
+
 class Product(Base):
     __tablename__ = "products"
     __table_args__ = (
         UniqueConstraint("sku", name="uq_products_sku"),
         CheckConstraint("price_cents >= 0", name="ck_products_price_nonnegative"),
         CheckConstraint("stock >= 0", name="ck_products_stock_nonnegative"),
+        CheckConstraint(
+            "fulfillment_type IN ('procurement', 'in_stock')",
+            name="ck_products_fulfillment_type",
+        ),
     )
 
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -76,6 +93,11 @@ class Product(Base):
     name: Mapped[str] = mapped_column(String(200))
     price_cents: Mapped[int]
     stock: Mapped[int] = mapped_column(index=True)
+    category_id: Mapped[int | None] = mapped_column(
+        ForeignKey("product_categories.id", name="fk_products_category_id"), index=True
+    )
+    fulfillment_type: Mapped[str] = mapped_column(String(16), server_default=FulfillmentType.PROCUREMENT)
+    accepts_orders: Mapped[bool] = mapped_column(server_default=text("false"))
     created_at: Mapped[datetime] = mapped_column(default=utc_now)
     updated_at: Mapped[datetime] = mapped_column(default=utc_now, onupdate=utc_now)
 
