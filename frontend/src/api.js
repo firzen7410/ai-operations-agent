@@ -7,7 +7,8 @@ export function setCsrfToken(token) {
 export async function api(path, { method = 'GET', body, signal } = {}) {
   const requestToken = csrfToken
   const headers = {}
-  if (body !== undefined) headers['Content-Type'] = 'application/json'
+  const binary = body instanceof Blob
+  if (body !== undefined) headers['Content-Type'] = binary ? 'application/octet-stream' : 'application/json'
   if (requestToken && !['GET', 'HEAD', 'OPTIONS'].includes(method)) {
     headers['X-CSRF-Token'] = requestToken
   }
@@ -15,7 +16,7 @@ export async function api(path, { method = 'GET', body, signal } = {}) {
     method,
     signal,
     headers,
-    body: body === undefined ? undefined : JSON.stringify(body),
+    body: body === undefined || binary ? body : JSON.stringify(body),
   })
 
   if (!response.ok) {

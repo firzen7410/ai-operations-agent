@@ -15,7 +15,7 @@ from backend.app.models import (
 )
 from backend.scripts.init_db import CORE_TABLES, LegacySchemaError, initialize_database
 
-HEAD = "0010_product_management"
+HEAD = "0011_product_publication"
 RUN_ID = UUID("a0a872de-3046-4259-81a8-47ea6eec9701")
 PROPOSAL_ID = UUID("e49bafbc-e552-4bf3-90f8-92db78c371a6")
 
@@ -81,6 +81,7 @@ def test_adopt_legacy_database_and_preserve_data(migration_db, has_agent_tables)
         assert (product.category_id, product.fulfillment_type, product.accepts_orders) == (
             None, "procurement", False,
         )
+        assert product.publication_status == "draft"
         assert session.get(Order, 1).items[0].quantity == 3
         assert session.get(Order, 1).items[0].unit_price_cents == 990
         run = session.get(AgentRun, RUN_ID)

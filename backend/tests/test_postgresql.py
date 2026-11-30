@@ -16,6 +16,7 @@ from sqlalchemy.orm import Session
 from sqlalchemy.schema import CreateSchema
 
 from backend.app.api.agent import get_provider
+from backend.app.config import Settings
 from backend.app.db import Base, build_engine, get_session
 from backend.app.main import app
 from backend.app.models import Account, AccountRole
@@ -89,7 +90,7 @@ class FakeLlmProvider:
         })
 
 
-def test_postgresql_api_and_agent_persistence(postgres_connection, monkeypatch):
+def test_postgresql_api_and_agent_persistence(postgres_connection, monkeypatch, tmp_path):
     def session_override():
         with Session(
             postgres_connection, expire_on_commit=False, join_transaction_mode="create_savepoint"
@@ -98,6 +99,7 @@ def test_postgresql_api_and_agent_persistence(postgres_connection, monkeypatch):
 
     monkeypatch.setitem(app.dependency_overrides, get_session, session_override)
     monkeypatch.setitem(app.dependency_overrides, get_provider, FakeLlmProvider)
+    monkeypatch.setattr(app.state, "settings", Settings(product_image_dir=tmp_path), raising=False)
     with Session(
         postgres_connection, expire_on_commit=False, join_transaction_mode="create_savepoint"
     ) as session, session.begin():

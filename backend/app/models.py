@@ -68,6 +68,11 @@ class FulfillmentType(StrEnum):
     IN_STOCK = "in_stock"
 
 
+class PublicationStatus(StrEnum):
+    DRAFT = "draft"
+    PUBLISHED = "published"
+
+
 class ProductCategory(Base):
     __tablename__ = "product_categories"
     __table_args__ = (UniqueConstraint("name", name="uq_product_categories_name"),)
@@ -86,6 +91,10 @@ class Product(Base):
             "fulfillment_type IN ('procurement', 'in_stock')",
             name="ck_products_fulfillment_type",
         ),
+        CheckConstraint(
+            "publication_status IN ('draft', 'published')",
+            name="ck_products_publication_status",
+        ),
     )
 
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -98,12 +107,25 @@ class Product(Base):
     )
     fulfillment_type: Mapped[str] = mapped_column(String(16), server_default=FulfillmentType.PROCUREMENT)
     accepts_orders: Mapped[bool] = mapped_column(server_default=text("false"))
+    publication_status: Mapped[str] = mapped_column(String(9), server_default=PublicationStatus.DRAFT)
     created_at: Mapped[datetime] = mapped_column(default=utc_now)
     updated_at: Mapped[datetime] = mapped_column(default=utc_now, onupdate=utc_now)
 
     @property
     def price(self) -> Decimal:
         return Decimal(self.price_cents).scaleb(-2)
+
+
+class ProductImage(Base):
+    __tablename__ = "product_images"
+    __table_args__ = (
+        UniqueConstraint("product_id", "sort_order", name="uq_product_images_sort_order"),
+    )
+
+    id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
+    product_id: Mapped[int] = mapped_column(ForeignKey("products.id", ondelete="CASCADE"))
+    sort_order: Mapped[int]
+    created_at: Mapped[datetime] = mapped_column(default=utc_now)
 
 
 class OrderStatus(StrEnum):

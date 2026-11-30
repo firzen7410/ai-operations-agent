@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { api } from '../api.js'
 import { LoadState, useResource } from '../components/DataState.jsx'
+import { ProductPublication } from '../components/ProductPublication.jsx'
 import { Pagination, usePage } from '../paging.jsx'
 
 const emptyFilters = { name: '', sku: '', stock_below: '' }
@@ -136,6 +137,7 @@ export function ProductsPage({ initialSku = '' }) {
   const [offset, setOffset] = useState(0)
   const [version, setVersion] = useState(0)
   const [editor, setEditor] = useState(undefined)
+  const [imageProduct, setImageProduct] = useState(null)
   const [addingCategory, setAddingCategory] = useState(false)
   const [deleting, setDeleting] = useState(false)
   const [error, setError] = useState('')
@@ -197,6 +199,14 @@ export function ProductsPage({ initialSku = '' }) {
       {editor !== undefined && (
         <ProductEditor product={editor} categoryState={categories} onSaved={saveProduct} onCancel={() => setEditor(undefined)} />
       )}
+      {imageProduct && (
+        <ProductPublication
+          key={imageProduct.id}
+          product={imageProduct}
+          onChanged={() => setVersion((value) => value + 1)}
+          onClose={() => setImageProduct(null)}
+        />
+      )}
       <section className="panel data-panel">
         <form className="filter-form" onSubmit={applyFilters}>
           <label>商品名稱<input value={inputs.name} maxLength={200} onChange={(event) => setInputs({ ...inputs, name: event.target.value })} /></label>
@@ -212,7 +222,7 @@ export function ProductsPage({ initialSku = '' }) {
             <div className="table-wrap">
               <table aria-label="商品列表">
                 <thead>
-                  <tr><th>商品名稱</th><th>SKU</th><th>分類</th><th>供貨類型</th><th>單價</th><th>庫存</th><th>接單</th><th>操作</th></tr>
+                  <tr><th>商品名稱</th><th>SKU</th><th>分類</th><th>供貨類型</th><th>單價</th><th>庫存</th><th>接單</th><th>上架</th><th>操作</th></tr>
                 </thead>
                 <tbody>
                   {data.items.map((product) => (
@@ -222,13 +232,15 @@ export function ProductsPage({ initialSku = '' }) {
                       <td>{fulfillmentLabels[product.fulfillment_type]}</td>
                       <td>{product.price}</td><td>{product.stock}</td>
                       <td>{product.accepts_orders ? '開放接單' : '停止接單'}</td>
+                      <td>{product.publication_status === 'published' ? '已上架' : '草稿'}</td>
                       <td className="row-actions">
+                        <button type="button" className="text-button" disabled={imageProduct !== null || deleting} onClick={() => setImageProduct(product)}>圖片與上架</button>
                         <button type="button" className="text-button" disabled={deleting || editor !== undefined} onClick={() => setEditor(product)}>編輯</button>
-                        <button type="button" className="text-button danger" disabled={deleting || editor !== undefined} onClick={() => remove(product)}>刪除</button>
+                        <button type="button" className="text-button danger" disabled={deleting || editor !== undefined || imageProduct?.id === product.id} onClick={() => remove(product)}>刪除</button>
                       </td>
                     </tr>
                   ))}
-                  {data.items.length === 0 && <tr><td colSpan="8">沒有符合條件的商品。</td></tr>}
+                  {data.items.length === 0 && <tr><td colSpan="9">沒有符合條件的商品。</td></tr>}
                 </tbody>
               </table>
             </div>

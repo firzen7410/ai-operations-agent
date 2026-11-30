@@ -1,9 +1,10 @@
 from typing import Annotated, Self
+from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, StringConstraints, model_validator, with_config
 from typing_extensions import TypedDict
 
-from backend.app.models import FulfillmentType
+from backend.app.models import FulfillmentType, PublicationStatus
 from backend.app.schemas.common import MAX_INT, Money, Pagination, PositiveId, UtcTimestamp
 
 Sku = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=64)]
@@ -50,6 +51,20 @@ class ProductAdminRead(ProductRead):
     category_id: PositiveId | None
     fulfillment_type: FulfillmentType
     accepts_orders: bool
+    publication_status: PublicationStatus
+
+
+class ProductPublicationUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    publication_status: PublicationStatus
+
+
+class ProductImageRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    sort_order: int
 
 
 class ProductCategoryCreate(BaseModel):
