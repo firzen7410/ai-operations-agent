@@ -18,6 +18,10 @@ class PriceChangedError(ConflictError):
         self.changes = changes
 
 
+class CheckoutBusyError(Exception):
+    pass
+
+
 def lock_checkout(session: Session, customer_id: int) -> None:
     customer = (Account.id == customer_id, Account.role == AccountRole.CUSTOMER)
     try:
@@ -31,7 +35,7 @@ def lock_checkout(session: Session, customer_id: int) -> None:
     except OperationalError as exc:
         if getattr(exc.orig, "sqlite_errorcode", 0) & 0xFF != sqlite3.SQLITE_BUSY:
             raise
-        raise ConflictError("Checkout is busy. Retry using the same idempotency key") from None
+        raise CheckoutBusyError("Checkout is busy. Retry using the same idempotency key") from None
     if account_id is None:
         raise ConflictError("Customer account changed during checkout")
 

@@ -1,5 +1,8 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import { useAccountSession } from '../components/AccountAccess.jsx'
 import { LoadState, useResource } from '../components/DataState.jsx'
+import { ShopCheckout } from '../components/ShopCheckout.jsx'
+import { ShopOrders } from '../components/ShopOrders.jsx'
 import { Pagination, usePage } from '../paging.jsx'
 
 const fulfillmentLabels = { procurement: '待採購', in_stock: '現貨' }
@@ -110,7 +113,7 @@ function BrowseProducts({ browse }) {
   )
 }
 
-function ProductDetail({ productId, browse }) {
+function ProductDetail({ productId, browse, access }) {
   const details = useResource(productId ? `/shop/products/${productId}` : null)
   const notFound = !productId || details.status === 404
 
@@ -142,6 +145,9 @@ function ProductDetail({ productId, browse }) {
           <div className="shop-detail-body">
             <h1>{details.data.product.name}</h1>
             <ProductFacts product={details.data.product} />
+            {details.data.product.fulfillment_type === 'procurement' && (
+              <ShopCheckout product={details.data.product} canOrder={details.data.can_order} access={access} />
+            )}
           </div>
         </article>
       )}
@@ -150,24 +156,43 @@ function ProductDetail({ productId, browse }) {
 }
 
 export function ShopPage() {
+  const access = useAccountSession()
+  useEffect(() => {
+    function restore(event) {
+      if (event.persisted) window.location.reload()
+    }
+    window.addEventListener('pageshow', restore)
+    return () => window.removeEventListener('pageshow', restore)
+  }, [])
+
   const { pathname, searchParams } = new URL(window.location.href)
   const route = pathname.replace(/\/$/, '')
-  const match = route.match(/^\/shop\/products\/(\d+)$/)
+  const productMatch = route.match(/^\/shop\/products\/(\d+)$/)
+  const orderMatch = route.match(/^\/shop\/orders\/(\d+)$/)
+  const orderPage = route === '/shop/orders' || route.startsWith('/shop/orders/')
   const browse = {
     fulfillment: searchParams.get('fulfillment_type') === 'in_stock' ? 'in_stock' : 'procurement',
     category: queryInteger(searchParams.get('category_id')),
     offset: queryInteger(searchParams.get('offset')),
   }
+  const account = access.session?.account
 
   return (
     <div className="shop">
       <header className="shop-header">
         <a href="/shop">Daigou-desk</a>
-        <a href="/">營運後台</a>
+        <nav aria-label="商城導覽" className="shop-nav">
+          <a href="/shop/orders" aria-current={orderPage ? 'page' : undefined}>我的訂單</a>
+          <a href="/">營運後台</a>
+          {account?.role === 'customer' && <button disabled={access.busy} onClick={access.logout}>登出</button>}
+        </nav>
       </header>
       <main className="shop-content">
-        {route === '/shop' ? <BrowseProducts browse={browse} /> : (
-          <ProductDetail productId={queryInteger(match?.[1])} browse={browse} />
+        {account?.role === 'customer' && access.error && <p className="error" role="alert">{access.error}</p>}
+        {route === '/shop' && <BrowseProducts browse={browse} />}
+        {orderPage && <ShopOrders access={access} orderId={route === '/shop/orders' ? null : queryInteger(orderMatch?.[1])} />}
+        {route !== '/shop' && !orderPage && (
+          <ProductDetail productId={queryInteger(productMatch?.[1])} browse={browse} access={access} />
         )}
       </main>
     </div>

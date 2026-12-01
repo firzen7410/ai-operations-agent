@@ -1,11 +1,14 @@
 import { useEffect, useState } from 'react'
 import { api, formatTime } from '../api.js'
+import { formatOrderMoney, orderStatusNames } from '../orders.js'
 import { Pagination, usePage } from '../paging.jsx'
 
-const statusNames = { pending: '待處理', completed: '已完成', cancelled: '已取消' }
 const emptyFilters = { status: '', start: '', end: '', product_id: '' }
-const money = new Intl.NumberFormat('zh-TW', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 const catalogOrder = new Intl.Collator('zh-TW', { numeric: true })
+
+function customerLabel(id) {
+  return id == null ? '無客戶關聯' : `#${id}`
+}
 
 async function loadProductOptions(signal) {
   const products = new Map()
@@ -55,22 +58,25 @@ function OrderDetail({ id, onClose }) {
       {state.loading && <p role="status">載入明細中…</p>}
       {state.error && <p className="error" role="alert">{state.error}</p>}
       {state.data && (
-        <div className="table-wrap">
-          <table aria-label="訂單明細">
-            <thead><tr><th>商品名稱</th><th>商品 ID</th><th>數量</th><th>成交單價</th></tr></thead>
-            <tbody>
-              {state.data.items.map((item) => (
-                <tr key={item.id}>
-                  <td className="order-product-name">
-                    {item.product.name}
-                    <small className="muted">{item.product.sku}</small>
-                  </td>
-                  <td>{item.product_id}</td><td>{item.quantity}</td><td>{item.unit_price}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <>
+          <p className="order-result-stats">客戶帳號 {customerLabel(state.data.customer_id)}</p>
+          <div className="table-wrap">
+            <table aria-label="訂單明細">
+              <thead><tr><th>商品名稱</th><th>商品 ID</th><th>數量</th><th>成交單價</th></tr></thead>
+              <tbody>
+                {state.data.items.map((item) => (
+                  <tr key={item.id}>
+                    <td className="order-product-name">
+                      {item.product.name}
+                      <small className="muted">{item.product.sku}</small>
+                    </td>
+                    <td>{item.product_id}</td><td>{item.quantity}</td><td>{item.unit_price}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </>
       )}
     </section>
   )
@@ -122,7 +128,7 @@ export function OrdersPage() {
           <label>狀態
             <select name="status" value={inputs.status} onChange={(event) => setInputs({ ...inputs, status: event.target.value })}>
               <option value="">全部</option>
-              {Object.entries(statusNames).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+              {Object.entries(orderStatusNames).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
             </select>
           </label>
           <label>起始日<input type="date" value={inputs.start} onChange={(event) => setInputs({ ...inputs, start: event.target.value })} /></label>
@@ -141,7 +147,7 @@ export function OrdersPage() {
           {data && (
             <>
               <p className="order-result-count">符合條件的訂單共 <strong>{data.total.toLocaleString('zh-TW')} 筆</strong></p>
-              <p className="order-result-revenue">總收入（已完成） <strong>{money.format(data.revenue)}</strong></p>
+              <p className="order-result-revenue">總收入（已完成） <strong>{formatOrderMoney(data.revenue)}</strong></p>
             </>
           )}
         </div>
@@ -149,12 +155,12 @@ export function OrdersPage() {
           <>
             <div className="table-wrap">
               <table aria-label="訂單列表">
-                <thead><tr><th>訂單編號</th><th>訂單時間</th><th>狀態</th><th>商品</th><th>明細</th></tr></thead>
+                <thead><tr><th>訂單編號</th><th>客戶帳號</th><th>訂單時間</th><th>狀態</th><th>商品</th><th>明細</th></tr></thead>
                 <tbody>
                   {data.items.map((order) => (
                     <tr key={order.id}>
-                      <td>#{order.id}</td><td>{formatTime(order.ordered_at)}</td>
-                      <td><span className={`status ${order.status}`}>{statusNames[order.status]}</span></td>
+                      <td>#{order.id}</td><td>{customerLabel(order.customer_id)}</td><td>{formatTime(order.ordered_at)}</td>
+                      <td><span className={`status ${order.status}`}>{orderStatusNames[order.status]}</span></td>
                       <td className="order-product-name">
                         <ul className="order-products">
                           {order.items.map((item) => (
@@ -165,7 +171,7 @@ export function OrdersPage() {
                       <td><button type="button" className="text-button" onClick={() => setSelected(order.id)}>查看</button></td>
                     </tr>
                   ))}
-                  {data.items.length === 0 && <tr><td colSpan="5">沒有符合條件的訂單。</td></tr>}
+                  {data.items.length === 0 && <tr><td colSpan="6">沒有符合條件的訂單。</td></tr>}
                 </tbody>
               </table>
             </div>

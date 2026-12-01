@@ -45,6 +45,10 @@ class OrderSummary(BaseModel):
     created_at: UtcTimestamp
 
 
+class AdminOrderSummary(OrderSummary):
+    customer_id: PositiveId | None
+
+
 class OrderProductRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -66,7 +70,7 @@ class OrderItemRead(OrderItemSummary):
     unit_price: Decimal
 
 
-class OrderListItem(OrderSummary):
+class OrderListItem(AdminOrderSummary):
     items: list[OrderItemSummary]
 
 
@@ -74,8 +78,31 @@ class OrderPage(Page[OrderListItem]):
     revenue: Decimal
 
 
-class OrderRead(OrderSummary):
+class OrderRead(AdminOrderSummary):
     items: list[OrderItemRead]
+
+
+class CustomerOrderSummary(OrderSummary):
+    total: Decimal
+
+
+class CustomerOrderProduct(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    name: str
+
+
+class CustomerOrderItem(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    product: CustomerOrderProduct
+    quantity: int
+    unit_price: Decimal
+
+
+class CustomerOrderRead(CustomerOrderSummary):
+    items: list[CustomerOrderItem]
 
 
 class OrderFilters(Pagination):

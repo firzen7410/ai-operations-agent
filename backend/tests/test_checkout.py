@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 
 from backend.app.main import app
 from backend.app.models import Account, Order, OrderItem, Product
-from backend.app.services import account_access as access
+from backend.app.services import account_access as access, checkout
 
 ENDPOINT = "/shop/orders"
 
@@ -167,3 +167,61 @@ def test_failed_checkout_commit_rolls_back_order_and_items(
         assert session.scalar(select(func.count()).select_from(Order)) == 0
         assert session.scalar(select(func.count()).select_from(OrderItem)) == 0
     assert submit(anonymous_api, token, key, [item()]).status_code == 201
+
+
+def test_customer_orders_and_admin_customer_visibility(checkout_accounts, anonymous_api, request_api):
+    (first_id, first_token), (second_id, second_token) = checkout_accounts
+    first = submit(anonymous_api, first_token, uuid4(), [item()]).json()
+    another = submit(anonymous_api, first_token, uuid4(), [item(2, 1, "7.00")]).json()
+    second = submit(anonymous_api, second_token, uuid4(), [item(quantity=1)]).json()
+    legacy = request_api("POST", "/orders", json={
+        "status": "pending", "ordered_at": "2026-11-01T00:00:00Z",
+        "items": [{"product_id": 1, "quantity": 1}],
+    }).json()
+
+    def customer_get(token, path, **kwargs):
+        return anonymous_api("GET", path, cookies={access.SESSION_COOKIE: token}, **kwargs)
+
+    assert anonymous_api("GET", ENDPOINT).status_code == 401
+    assert request_api("GET", ENDPOINT).status_code == 403
+    assert customer_get(first_token, "/orders").status_code == 403
+
+    listing = customer_get(first_token, ENDPOINT, params={"limit": 1, "offset": 1, "customer_id": second_id})
+    assert listing.status_code == 200
+    assert listing.headers["cache-control"] == "no-store"
+    assert listing.json()["total"] == 2
+    assert [row["id"] for row in listing.json()["items"]] == [first["id"]]
+    assert "customer_id" not in listing.json()["items"][0]
+    assert [row["id"] for row in customer_get(second_token, ENDPOINT).json()["items"]] == [second["id"]]
+
+    assert request_api("PATCH", "/products/1", json={"price": "21.00"}).status_code == 200
+    detail = customer_get(first_token, f"{ENDPOINT}/{first['id']}")
+    assert detail.status_code == 200
+    assert detail.headers["cache-control"] == "no-store"
+    assert detail.json()["total"] == "25.90"
+    line = detail.json()["items"][0]
+    assert line["product"] == {"name": "Product 1"}
+    assert (line["unit_price"], line["quantity"]) == ("12.95", 2)
+
+    missing = customer_get(first_token, f"{ENDPOINT}/999")
+    for denied in (second, legacy):
+        inaccessible = customer_get(first_token, f"{ENDPOINT}/{denied['id']}")
+        assert inaccessible.status_code == missing.status_code == 404
+        assert inaccessible.json() == missing.json()
+        assert inaccessible.headers["cache-control"] == "no-store"
+    assert customer_get(second_token, f"{ENDPOINT}/{first['id']}").status_code == 404
+
+    admin_list = request_api("GET", "/orders").json()["items"]
+    assert {order["id"]: order["customer_id"] for order in admin_list} == {
+        first["id"]: first_id, another["id"]: first_id, second["id"]: second_id, legacy["id"]: None,
+    }
+    assert request_api("GET", f"/orders/{second['id']}").json()["customer_id"] == second_id
+
+
+def test_checkout_busy_response_preserves_retry_contract(checkout_accounts, anonymous_api, monkeypatch):
+    def busy(*args):
+        raise checkout.CheckoutBusyError("Checkout is busy. Retry using the same idempotency key")
+
+    monkeypatch.setattr(checkout, "submit_order", busy)
+    _, token = checkout_accounts[0]
+    assert submit(anonymous_api, token, uuid4(), [item()]).status_code == 503

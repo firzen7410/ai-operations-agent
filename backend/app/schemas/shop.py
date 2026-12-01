@@ -36,3 +36,4 @@ ShopProduct = Annotated[ProcurementProduct | InStockProduct, Field(discriminator
 class ShopProductDetail(BaseModel):
     product: ShopProduct
     image_ids: list[UUID]
+    can_order: bool

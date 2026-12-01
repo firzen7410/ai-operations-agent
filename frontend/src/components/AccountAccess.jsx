@@ -1,9 +1,8 @@
 import { useEffect, useState } from 'react'
 import { api, setCsrfToken } from '../api.js'
 
-export function AccountAccess({ children }) {
+export function useAccountSession() {
   const [session, setSession] = useState(null)
-  const [code, setCode] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [retry, setRetry] = useState(0)
@@ -31,8 +30,7 @@ export function AccountAccess({ children }) {
     return () => window.removeEventListener('ops-session-expired', expire)
   }, [])
 
-  async function login(event) {
-    event.preventDefault()
+  async function login(code) {
     setBusy(true)
     setError('')
     try {
@@ -42,7 +40,6 @@ export function AccountAccess({ children }) {
     } catch (error) {
       setError(error.message)
     } finally {
-      setCode('')
       setBusy(false)
     }
   }
@@ -61,36 +58,55 @@ export function AccountAccess({ children }) {
     }
   }
 
-  if (session?.account?.role === 'admin') {
-    return children({ logout, busy, error })
-  }
+  return { session, busy, error, login, logout, retry: () => { setError(''); setRetry((count) => count + 1) } }
+}
 
+function LocalSignIn({ login, busy }) {
+  const [code, setCode] = useState('')
   return (
-    <main className="panel account-access" aria-busy={busy}>
-      <h1>營運後台</h1>
-      <a href="/shop">前往客戶商城</a>
+    <form onSubmit={(event) => { event.preventDefault(); login(code); setCode('') }}>
+      <label>
+        本機登入碼
+        <input
+          type="password" autoComplete="off" value={code} maxLength={43} disabled={busy}
+          onChange={(event) => setCode(event.target.value)} required
+        />
+      </label>
+      <button className="primary" disabled={busy}>{busy ? '登入中…' : '登入'}</button>
+    </form>
+  )
+}
+
+export function AccountPrompt({ access, wrongRole }) {
+  const { session, busy, error, login, logout, retry } = access
+  return (
+    <>
       {error && <p className="error" role="alert">{error}</p>}
       {!session && (error ? (
-        <button onClick={() => { setError(''); setRetry((count) => count + 1) }}>重試</button>
+        <button onClick={retry}>重試</button>
       ) : <p role="status">確認登入狀態中…</p>)}
       {session?.account && (
         <>
-          <p>此帳號需要管理權限才能進入後台。</p>
+          <p>{wrongRole}</p>
           <button onClick={logout} disabled={busy}>登出</button>
         </>
       )}
       {session && !session.account && (session.dev_login_enabled ? (
-        <form onSubmit={login}>
-          <label>
-            本機登入碼
-            <input
-              type="password" autoComplete="off" value={code} maxLength={43}
-              onChange={(event) => setCode(event.target.value)} required
-            />
-          </label>
-          <button className="primary" disabled={busy}>{busy ? '登入中…' : '登入'}</button>
-        </form>
+        <LocalSignIn login={login} busy={busy} />
       ) : <p>目前未開放登入。</p>)}
+    </>
+  )
+}
+
+export function AccountAccess({ children }) {
+  const access = useAccountSession()
+  if (access.session?.account?.role === 'admin') return children(access)
+
+  return (
+    <main className="panel account-access" aria-busy={access.busy}>
+      <h1>營運後台</h1>
+      <a href="/shop">前往客戶商城</a>
+      <AccountPrompt access={access} wrongRole="此帳號需要管理權限才能進入後台。" />
     </main>
   )
 }

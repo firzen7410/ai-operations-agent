@@ -5,6 +5,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload
 
 from backend.app.models import Order, OrderItem, OrderStatus, Product
+from backend.app.schemas.common import Pagination
 from backend.app.schemas.order import OrderCreate, OrderFilters
 from backend.app.services.errors import ConflictError, NotFoundError, is_constraint_error
 from backend.app.services.sales import sales_revenue_cents
@@ -90,3 +91,25 @@ def get_order(session: Session, order_id: int) -> Order:
     if order is None:
         raise NotFoundError("Order not found")
     return order
+
+
+def list_customer_orders(
+    session: Session, customer_id: int, page: Pagination,
+) -> tuple[list[Order], int]:
+    owned = select(Order).where(Order.customer_id == customer_id)
+    total = session.scalar(select(func.count()).select_from(owned.subquery()))
+    items = session.scalars(
+        owned.options(selectinload(Order.items))
+        .order_by(Order.ordered_at.desc(), Order.id.desc())
+        .offset(page.offset)
+        .limit(page.limit)
+    )
+    return list(items), total or 0
+
+
+def get_customer_order(session: Session, customer_id: int, order_id: int) -> Order | None:
+    return session.scalar(
+        select(Order)
+        .where(Order.customer_id == customer_id, Order.id == order_id)
+        .options(selectinload(Order.items).joinedload(OrderItem.product))
+    )
