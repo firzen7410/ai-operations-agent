@@ -1,4 +1,4 @@
-# LINE 代購商城 Demo 設計
+# Daigou-desk 系統設計
 
 本文件以 [requirement.md](requirement.md) 為設計依據。以下為供確認的技術方案，開發前先釐清會影響該階段的營運規則。
 

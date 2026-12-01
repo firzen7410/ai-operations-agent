@@ -1,4 +1,4 @@
-# LINE 代購商城 Demo 開發任務
+# Daigou-desk 開發任務
 
 本文件依 [design.md](design.md) 拆分任務。每項任務的設計編號可追溯到 [requirement.md](requirement.md) 的需求。T-01、T-02、T-03、T-12 已實作，其餘任務尚未開始。
 

@@ -1,4 +1,4 @@
-# AI Operations Agent — Agent Instructions
+# Daigou-desk — Agent Instructions
 
 ## Project objective
 Build a portfolio-quality AI-powered e-commerce operations assistant. The system should answer operational questions using controlled, auditable tools backed by application data. Prioritize correctness, maintainability, security, and explainability over feature count.

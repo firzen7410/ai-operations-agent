@@ -1,6 +1,6 @@
-# AI Operations Agent
+# Daigou-desk
 
-AI Operations Agent 是為單一 LINE 代購店家開發的商城與營運後台，目前處於 Demo 階段。
+Daigou-desk 是為單一 LINE 代購店家開發的商城與營運後台，目前處於 Demo 階段。
 
 現行做法是客戶先加入店家的 LINE 官方帳號，每次購買前私訊並填寫表單。店家要在聊天室與表單之間核對商品、數量與訂單進度，客戶也需要再詢問出貨情況。
 

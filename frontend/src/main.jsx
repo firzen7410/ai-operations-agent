@@ -52,7 +52,7 @@ function OperationsApp({ logout, busy, error }) {
       <aside className="sidebar">
         <div className="brand">
           <span className="brand-mark" aria-hidden="true">✦</span>
-          <div>電商 AI Agent 管理系統</div>
+          <div>Daigou-desk</div>
         </div>
         <nav aria-label="主要導覽">
           {views.map(({ path, icon, label }) => (

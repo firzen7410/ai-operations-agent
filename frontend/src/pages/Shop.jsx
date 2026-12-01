@@ -162,7 +162,7 @@ export function ShopPage() {
   return (
     <div className="shop">
       <header className="shop-header">
-        <a href="/shop">LINE 代購商城</a>
+        <a href="/shop">Daigou-desk</a>
         <a href="/">營運後台</a>
       </header>
       <main className="shop-content">
