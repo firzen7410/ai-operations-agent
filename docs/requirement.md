@@ -1,4 +1,4 @@
-# LINE 代購商城 Demo 需求
+# Daigou-desk 需求
 
 本文件記錄目前需求。技術方案見 [design.md](design.md)，開發順序見 [task.md](task.md)。[V2_ARCHITECTURE_PLAN.md](../V2_ARCHITECTURE_PLAN.md) 保留為歷史紀錄，待新規劃流程穩定後再另行移除。
 

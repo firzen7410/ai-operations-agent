@@ -16,10 +16,12 @@ from sqlalchemy.orm import Session
 from sqlalchemy.schema import CreateSchema
 
 from backend.app.api.agent import get_provider
+from backend.app.config import Settings
 from backend.app.db import Base, build_engine, get_session
 from backend.app.main import app
+from backend.app.models import Account, AccountRole
 from backend.app.schemas.forecast import RestockPriorityRequest
-from backend.app.services import forecasting
+from backend.app.services import account_access as access, forecasting
 from backend.app.services.analytics import get_sales_growth, taipei_midnight
 from backend.app.services.anomalies import scan
 from backend.app.services.jobs import claim_job
@@ -88,7 +90,7 @@ class FakeLlmProvider:
         })
 
 
-def test_postgresql_api_and_agent_persistence(postgres_connection, monkeypatch):
+def test_postgresql_api_and_agent_persistence(postgres_connection, monkeypatch, tmp_path):
     def session_override():
         with Session(
             postgres_connection, expire_on_commit=False, join_transaction_mode="create_savepoint"
@@ -97,10 +99,20 @@ def test_postgresql_api_and_agent_persistence(postgres_connection, monkeypatch):
 
     monkeypatch.setitem(app.dependency_overrides, get_session, session_override)
     monkeypatch.setitem(app.dependency_overrides, get_provider, FakeLlmProvider)
+    monkeypatch.setattr(app.state, "settings", Settings(product_image_dir=tmp_path), raising=False)
+    with Session(
+        postgres_connection, expire_on_commit=False, join_transaction_mode="create_savepoint"
+    ) as session, session.begin():
+        admin = Account(role=AccountRole.ADMIN)
+        session.add(admin)
+        session.flush()
+        token = access.create_session(session, admin)
 
     async def exercise_api():
         async with httpx.AsyncClient(
-            transport=httpx.ASGITransport(app=app), base_url="http://test"
+            transport=httpx.ASGITransport(app=app), base_url="http://test",
+            cookies={access.SESSION_COOKIE: token},
+            headers={access.CSRF_HEADER: access.csrf_token(token)},
         ) as client:
             product = {"sku": "PG-TEST", "name": "測試商品", "price": "9.90", "stock": 4}
             created = await client.post("/products", json=product)

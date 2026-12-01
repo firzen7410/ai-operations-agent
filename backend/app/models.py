@@ -13,12 +13,88 @@ def utc_now() -> datetime:
     return datetime.now(UTC).replace(tzinfo=None)
 
 
+class AccountRole(StrEnum):
+    CUSTOMER = "customer"
+    ADMIN = "admin"
+
+
+class Account(Base):
+    __tablename__ = "accounts"
+    __table_args__ = (
+        CheckConstraint("role IN ('customer', 'admin')", name="ck_accounts_role"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    role: Mapped[str] = mapped_column(String(8), server_default=AccountRole.CUSTOMER)
+
+
+class AccountSession(Base):
+    __tablename__ = "account_sessions"
+
+    token_hash: Mapped[str] = mapped_column(String(64), primary_key=True)
+    account_id: Mapped[int] = mapped_column(ForeignKey("accounts.id", ondelete="CASCADE"))
+    role: Mapped[str] = mapped_column(String(8))
+    expires_at: Mapped[datetime] = mapped_column(index=True)
+
+
+class DevLoginCode(Base):
+    __tablename__ = "dev_login_codes"
+
+    code_hash: Mapped[str] = mapped_column(String(64), primary_key=True)
+    account_id: Mapped[int] = mapped_column(ForeignKey("accounts.id", ondelete="CASCADE"))
+    role: Mapped[str] = mapped_column(String(8))
+    expires_at: Mapped[datetime] = mapped_column(index=True)
+
+
+class AdminGrantAudit(Base):
+    __tablename__ = "admin_grant_audit"
+    __table_args__ = (
+        CheckConstraint(
+            "result IN ('granted', 'already_admin', 'account_not_found')",
+            name="ck_admin_grant_audit_result",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    operator: Mapped[str] = mapped_column(String(200))
+    # Keep the requested ID even when the account does not exist.
+    account_id: Mapped[int]
+    result: Mapped[str] = mapped_column(String(20))
+    created_at: Mapped[datetime] = mapped_column(default=utc_now)
+
+
+class FulfillmentType(StrEnum):
+    PROCUREMENT = "procurement"
+    IN_STOCK = "in_stock"
+
+
+class PublicationStatus(StrEnum):
+    DRAFT = "draft"
+    PUBLISHED = "published"
+
+
+class ProductCategory(Base):
+    __tablename__ = "product_categories"
+    __table_args__ = (UniqueConstraint("name", name="uq_product_categories_name"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(200))
+
+
 class Product(Base):
     __tablename__ = "products"
     __table_args__ = (
         UniqueConstraint("sku", name="uq_products_sku"),
         CheckConstraint("price_cents >= 0", name="ck_products_price_nonnegative"),
         CheckConstraint("stock >= 0", name="ck_products_stock_nonnegative"),
+        CheckConstraint(
+            "fulfillment_type IN ('procurement', 'in_stock')",
+            name="ck_products_fulfillment_type",
+        ),
+        CheckConstraint(
+            "publication_status IN ('draft', 'published')",
+            name="ck_products_publication_status",
+        ),
     )
 
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -26,12 +102,30 @@ class Product(Base):
     name: Mapped[str] = mapped_column(String(200))
     price_cents: Mapped[int]
     stock: Mapped[int] = mapped_column(index=True)
+    category_id: Mapped[int | None] = mapped_column(
+        ForeignKey("product_categories.id", name="fk_products_category_id"), index=True
+    )
+    fulfillment_type: Mapped[str] = mapped_column(String(16), server_default=FulfillmentType.PROCUREMENT)
+    accepts_orders: Mapped[bool] = mapped_column(server_default=text("false"))
+    publication_status: Mapped[str] = mapped_column(String(9), server_default=PublicationStatus.DRAFT)
     created_at: Mapped[datetime] = mapped_column(default=utc_now)
     updated_at: Mapped[datetime] = mapped_column(default=utc_now, onupdate=utc_now)
 
     @property
     def price(self) -> Decimal:
         return Decimal(self.price_cents).scaleb(-2)
+
+
+class ProductImage(Base):
+    __tablename__ = "product_images"
+    __table_args__ = (
+        UniqueConstraint("product_id", "sort_order", name="uq_product_images_sort_order"),
+    )
+
+    id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
+    product_id: Mapped[int] = mapped_column(ForeignKey("products.id", ondelete="CASCADE"))
+    sort_order: Mapped[int]
+    created_at: Mapped[datetime] = mapped_column(default=utc_now)
 
 
 class OrderStatus(StrEnum):
