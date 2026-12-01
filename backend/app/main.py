@@ -36,7 +36,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         engine.dispose()
 
 
-app = FastAPI(title="AI Operations Agent", lifespan=lifespan)
+app = FastAPI(title="Daigou-desk", lifespan=lifespan)
 admin_router = APIRouter(dependencies=[Depends(require_admin)])
 admin_router.include_router(products_router)
 admin_router.include_router(categories_router)

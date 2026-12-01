@@ -1,4 +1,4 @@
-# AI Operations Agent V2 架構與實作計畫
+# Daigou-desk V2 架構與實作計畫
 
 V2 從 **Analytics Service 的每日銷售時間序列 API** 開始。Dashboard、異常偵測、銷量預測、Agent 和週報共用同一套訂單狀態、金額與日期規則。第一個小任務確認後才進入實作。
 
