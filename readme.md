@@ -65,3 +65,15 @@ poetry run uvicorn backend.app.main:app --host 127.0.0.1 --port 8000
 待採購商品可在庫存為零時顯示，公開頁面省略庫存欄位。現貨商品會顯示庫存。草稿、已下架及零庫存現貨在列表、公開詳情與公開圖片網址均無法瀏覽。
 
 公開 API 為 `GET /shop/products`、`GET /shop/products/{product_id}` 與 `GET /shop/categories`，前端透過同源 `/api` 存取。商品列表支援 `fulfillment_type`、`category_id` 與分頁條件。T-03 沿用既有資料庫版本 `0011_product_publication`。
+
+## 代購下單 API
+
+先執行 `poetry run python -m backend.scripts.init_db`，將資料庫更新至 `0012_shop_orders`。既有後台訂單保留原價及明細，客戶關聯維持空值。
+
+`POST /shop/orders` 需要客戶工作階段 Cookie、`X-CSRF-Token` 及 UUID v4 格式的 `Idempotency-Key`。可使用本機客戶登入碼登入，從登入回應取得 CSRF 憑證。先在後台上架一件待採購商品並開放接單，再以該商品 ID 與目前單價送出：
+
+```json
+{"items": [{"product_id": 1, "quantity": 2, "expected_unit_price": "12.95"}]}
+```
+
+成功回傳 `201`、訂單編號、總額及初始狀態 `pending`。若收到 `409` 且 `detail.code` 為 `price_changed`，以 `detail.items` 顯示新單價，等客戶確認後再送出。成功後若同一客戶以原 key 重送原內容，回傳 `200` 與同一筆訂單；已使用的 key 若搭配不同內容則回傳 `409`。結帳介面由 T-05 接續，現貨下單由 T-11 接續。

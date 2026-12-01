@@ -9,6 +9,7 @@ from backend.app.api.agent import router as agent_router
 from backend.app.api.analytics import router as analytics_router
 from backend.app.api.anomalies import router as anomalies_router
 from backend.app.api.auth import require_admin, router as auth_router
+from backend.app.api.checkout import router as checkout_router
 from backend.app.api.forecasts import router as forecasts_router
 from backend.app.api.orders import router as orders_router
 from backend.app.api.product_images import admin_router as product_images_router
@@ -51,6 +52,7 @@ admin_router.include_router(reports_router)
 app.include_router(admin_router)
 app.include_router(auth_router)
 app.include_router(shop_router)
+app.include_router(checkout_router)
 
 
 @app.exception_handler(NotFoundError)

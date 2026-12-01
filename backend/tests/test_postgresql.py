@@ -19,9 +19,10 @@ from backend.app.api.agent import get_provider
 from backend.app.config import Settings
 from backend.app.db import Base, build_engine, get_session
 from backend.app.main import app
-from backend.app.models import Account, AccountRole
+from backend.app.models import Account, AccountRole, Product
+from backend.app.schemas.checkout import CheckoutCreate
 from backend.app.schemas.forecast import RestockPriorityRequest
-from backend.app.services import account_access as access, forecasting
+from backend.app.services import account_access as access, checkout, forecasting
 from backend.app.services.analytics import get_sales_growth, taipei_midnight
 from backend.app.services.anomalies import scan
 from backend.app.services.jobs import claim_job
@@ -70,6 +71,28 @@ def test_postgresql_migrations_match_models(postgres_connection):
         *Base.metadata.tables, "alembic_version",
     }
     command.check(config)
+
+
+def test_postgresql_checkout_and_idempotent_retry(postgres_connection):
+    with Session(
+        postgres_connection, expire_on_commit=False, join_transaction_mode="create_savepoint",
+    ) as session:
+        customer = Account()
+        product = Product(
+            sku="PG-CHECKOUT", name="Test product", price_cents=1295, stock=0,
+            publication_status="published", accepts_orders=True,
+        )
+        session.add_all([customer, product])
+        session.commit()
+        key = uuid4()
+        data = CheckoutCreate.model_validate({
+            "items": [{"product_id": product.id, "quantity": 2, "expected_unit_price": "12.95"}],
+        })
+        saved, created = checkout.submit_order(session, customer.id, key, data)
+        repeated, created_again = checkout.submit_order(session, customer.id, key, data)
+        assert created and not created_again
+        assert repeated.id == saved.id
+        assert repeated.total == Decimal("25.90")
 
 
 class FakeLlmProvider:

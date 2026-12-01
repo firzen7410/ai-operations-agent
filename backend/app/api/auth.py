@@ -3,6 +3,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from pydantic import ValidationError
+from sqlalchemy.orm import Session
 
 from backend.app.config import Settings
 from backend.app.db import DbSession
@@ -26,15 +27,32 @@ def require_csrf(request: Request, token: str) -> None:
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Invalid CSRF token")
 
 
-def require_admin(request: Request, session: DbSession) -> None:
-    token = request_token(request)
+def authenticated_account(session: Session, token: str) -> Account:
     account = access.session_account(session, token)
     if account is None:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Sign in required")
+    return account
+
+
+def require_admin(request: Request, session: DbSession) -> None:
+    token = request_token(request)
+    account = authenticated_account(session, token)
     if account.role != AccountRole.ADMIN:
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Administrator access required")
     if request.method not in SAFE_METHODS:
         require_csrf(request, token)
+
+
+def require_customer_checkout(request: Request, session: DbSession) -> int:
+    token = request_token(request)
+    account = authenticated_account(session, token)
+    if account.role != AccountRole.CUSTOMER:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Customer access required")
+    require_csrf(request, token)
+    account_id = account.id
+    # End the authentication read so SQLite can start checkout with a write lock.
+    session.rollback()
+    return account_id
 
 
 def dev_login_available(request: Request) -> bool:
