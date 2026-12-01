@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { useAccountSession } from '../components/AccountAccess.jsx'
 import { LoadState, useResource } from '../components/DataState.jsx'
 import { ShopCheckout } from '../components/ShopCheckout.jsx'
@@ -157,13 +157,6 @@ function ProductDetail({ productId, browse, access }) {
 
 export function ShopPage() {
   const access = useAccountSession()
-  useEffect(() => {
-    function restore(event) {
-      if (event.persisted) window.location.reload()
-    }
-    window.addEventListener('pageshow', restore)
-    return () => window.removeEventListener('pageshow', restore)
-  }, [])
 
   const { pathname, searchParams } = new URL(window.location.href)
   const route = pathname.replace(/\/$/, '')
@@ -182,8 +175,9 @@ export function ShopPage() {
       <header className="shop-header">
         <a href="/shop">Daigou-desk</a>
         <nav aria-label="商城導覽" className="shop-nav">
+          <a href="/shop" aria-current={route === '/shop' ? 'page' : productMatch ? 'location' : undefined}>商品</a>
           <a href="/shop/orders" aria-current={orderPage ? 'page' : undefined}>我的訂單</a>
-          <a href="/">營運後台</a>
+          {account?.role === 'admin' && <a href="/">營運後台</a>}
           {account?.role === 'customer' && <button disabled={access.busy} onClick={access.logout}>登出</button>}
         </nav>
       </header>

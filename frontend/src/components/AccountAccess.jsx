@@ -26,8 +26,16 @@ export function useAccountSession() {
       setError('登入已失效，請重新登入。')
     }
 
+    function restore(event) {
+      if (event.persisted) window.location.reload()
+    }
+
     window.addEventListener('ops-session-expired', expire)
-    return () => window.removeEventListener('ops-session-expired', expire)
+    window.addEventListener('pageshow', restore)
+    return () => {
+      window.removeEventListener('ops-session-expired', expire)
+      window.removeEventListener('pageshow', restore)
+    }
   }, [])
 
   async function login(code) {
@@ -100,12 +108,25 @@ export function AccountPrompt({ access, wrongRole }) {
 
 export function AccountAccess({ children }) {
   const access = useAccountSession()
-  if (access.session?.account?.role === 'admin') return children(access)
+  const role = access.session?.account?.role
+
+  useEffect(() => {
+    if (role === 'customer') window.location.replace('/shop')
+  }, [role])
+
+  if (role === 'admin') return children(access)
+  if (role === 'customer') return (
+    <main className="panel account-access"><p role="status">正在前往商城…</p></main>
+  )
 
   return (
     <main className="panel account-access" aria-busy={access.busy}>
-      <h1>營運後台</h1>
-      <a href="/shop">前往客戶商城</a>
+      {access.session && (
+        <>
+          <h1>營運後台</h1>
+          <a href="/shop">前往客戶商城</a>
+        </>
+      )}
       <AccountPrompt access={access} wrongRole="此帳號需要管理權限才能進入後台。" />
     </main>
   )
