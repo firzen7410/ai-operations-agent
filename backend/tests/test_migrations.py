@@ -15,7 +15,7 @@ from backend.app.models import (
 )
 from backend.scripts.init_db import CORE_TABLES, LegacySchemaError, initialize_database
 
-HEAD = "0011_product_publication"
+HEAD = "0012_shop_orders"
 RUN_ID = UUID("a0a872de-3046-4259-81a8-47ea6eec9701")
 PROPOSAL_ID = UUID("e49bafbc-e552-4bf3-90f8-92db78c371a6")
 
@@ -57,10 +57,11 @@ def test_adopt_legacy_database_and_preserve_data(migration_db, has_agent_tables)
         connection.exec_driver_sql("DROP TABLE alembic_version")
     with Session(migration_db) as session, session.begin():
         insert_historical_product(session)
-        session.add(Order(
-            id=1, status=OrderStatus.COMPLETED, ordered_at=utc_now(),
-            items=[OrderItem(product_id=1, quantity=3, unit_price_cents=990)],
+        orders = Table("orders", MetaData(), autoload_with=session.connection())
+        session.execute(orders.insert().values(
+            id=1, status="completed", ordered_at=utc_now(), created_at=utc_now(),
         ))
+        session.add(OrderItem(order_id=1, product_id=1, quantity=3, unit_price_cents=990))
         if has_agent_tables:
             insert_historical_run(session, "查庫存", "completed", "已查詢")
             session.execute(
@@ -82,8 +83,10 @@ def test_adopt_legacy_database_and_preserve_data(migration_db, has_agent_tables)
             None, "procurement", False,
         )
         assert product.publication_status == "draft"
-        assert session.get(Order, 1).items[0].quantity == 3
-        assert session.get(Order, 1).items[0].unit_price_cents == 990
+        order = session.get(Order, 1)
+        assert order.customer_id is None and order.checkout_key is None
+        assert order.items[0].quantity == 3
+        assert order.items[0].unit_price_cents == 990
         run = session.get(AgentRun, RUN_ID)
         if has_agent_tables:
             assert run.response == "已查詢"

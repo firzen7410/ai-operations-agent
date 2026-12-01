@@ -32,6 +32,10 @@ def create_order(session: Session, data: OrderCreate) -> Order:
             for item in data.items
         ],
     )
+    return store_order(session, order)
+
+
+def store_order(session: Session, order: Order) -> Order:
     session.add(order)
     try:
         session.commit()

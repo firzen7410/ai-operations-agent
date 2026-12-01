@@ -136,9 +136,14 @@ class OrderStatus(StrEnum):
 
 class Order(Base):
     __tablename__ = "orders"
-    __table_args__ = (Index("ix_orders_status_ordered_at", "status", "ordered_at"),)
+    __table_args__ = (
+        Index("ix_orders_status_ordered_at", "status", "ordered_at"),
+        Index("uq_orders_customer_checkout_key", "customer_id", "checkout_key", unique=True),
+    )
 
     id: Mapped[int] = mapped_column(primary_key=True)
+    customer_id: Mapped[int | None] = mapped_column(ForeignKey("accounts.id", name="fk_orders_customer_id"))
+    checkout_key: Mapped[UUID | None]
     ordered_at: Mapped[datetime] = mapped_column(index=True)
     status: Mapped[OrderStatus] = mapped_column(
         Enum(
@@ -153,6 +158,10 @@ class Order(Base):
     items: Mapped[list["OrderItem"]] = relationship(
         order_by="OrderItem.id", cascade="all, delete-orphan", passive_deletes=True
     )
+
+    @property
+    def total(self) -> Decimal:
+        return Decimal(sum(item.unit_price_cents * item.quantity for item in self.items)).scaleb(-2)
 
 
 class OrderItem(Base):
