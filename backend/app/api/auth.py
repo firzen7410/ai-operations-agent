@@ -43,13 +43,16 @@ def require_admin(request: Request, session: DbSession) -> None:
         require_csrf(request, token)
 
 
-def require_customer_checkout(request: Request, session: DbSession) -> int:
-    token = request_token(request)
-    account = authenticated_account(session, token)
+def require_customer(request: Request, session: DbSession) -> int:
+    account = authenticated_account(session, request_token(request))
     if account.role != AccountRole.CUSTOMER:
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Customer access required")
-    require_csrf(request, token)
-    account_id = account.id
+    return account.id
+
+
+def require_customer_checkout(request: Request, session: DbSession) -> int:
+    account_id = require_customer(request, session)
+    require_csrf(request, request_token(request))
     # End the authentication read so SQLite can start checkout with a write lock.
     session.rollback()
     return account_id

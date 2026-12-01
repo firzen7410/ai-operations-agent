@@ -113,9 +113,11 @@ pre { background: #f4f7f7; padding: 7px; border-radius: 5px; max-height: 200px; 
 .product-images li { display: grid; gap: 6px; width: 130px; }
 .product-images img { width: 100%; aspect-ratio: 1; object-fit: contain; background: var(--soft); border-radius: 8px; }
 .shop { min-height: 100vh; background: #f8faf9; }
-.shop-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 16px max(clamp(16px, 4vw, 40px), calc((100% - 1120px) / 2)); background: var(--panel); border-bottom: 1px solid var(--line); }
+.shop-header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding: 16px max(clamp(16px, 4vw, 40px), calc((100% - 1120px) / 2)); background: var(--panel); border-bottom: 1px solid var(--line); }
 .shop-header a { text-decoration: none; white-space: nowrap; }
-.shop-header a:first-child { color: var(--ink); font-size: 1.25rem; font-weight: 800; }
+.shop-header > a { color: var(--ink); font-size: 1.25rem; font-weight: 800; }
+.shop-nav { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.shop-nav a[aria-current] { text-decoration: underline; }
 .shop-content { width: min(1120px, calc(100% - 32px)); margin: 0 auto; padding: 28px 0 48px; }
 .shop-toolbar { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: end; gap: 16px; margin-bottom: 24px; }
 .shop-toolbar label { width: min(230px, 100%); }
@@ -140,6 +142,12 @@ pre { background: #f4f7f7; padding: 7px; border-radius: 5px; max-height: 200px; 
 .shop-detail-body { display: grid; gap: 16px; overflow-wrap: anywhere; }
 .shop-detail-body h1 { font-size: clamp(1.6rem, 4vw, 2.5rem); }
 .shop-empty { padding: 20px; border: 1px solid var(--line); border-radius: 9px; background: var(--panel); }
+.shop-checkout, .shop-checkout form, .shop-orders { display: grid; gap: 12px; }
+.shop-checkout { padding: 16px; }
+.shop-checkout input[type=number] { max-width: 120px; }
+.shop-checkout button { justify-self: start; }
+.shop-order-facts { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 12px; }
+.shop-order-total { margin-top: 12px; text-align: right; }
 @media (max-width: 620px) {
   .shop-detail { grid-template-columns: minmax(0, 1fr); }
   .shop-detail-body { grid-row: 1; }

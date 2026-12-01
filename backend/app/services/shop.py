@@ -67,6 +67,7 @@ def product_detail(session: Session, product_id: int) -> ShopProductDetail:
     return ShopProductDetail(
         product=public_product(product, category, cover_id),
         image_ids=[image_id for _, _, image_id in rows if image_id is not None],
+        can_order=product.fulfillment_type == FulfillmentType.PROCUREMENT and product.accepts_orders,
     )
 
 

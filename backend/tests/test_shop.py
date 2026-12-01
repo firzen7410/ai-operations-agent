@@ -95,6 +95,9 @@ def test_public_detail_and_images_share_visibility_rules(catalog, request_api, a
     assert detail["image_ids"] == images["procurement"]
     assert detail["product"]["cover_image_id"] == images["procurement"][0]
     assert "stock" not in detail["product"]
+    assert detail["can_order"] is False
+    assert request_api("PATCH", f"/products/{ids['procurement']}", json={"accepts_orders": True}).status_code == 200
+    assert anonymous_api("GET", endpoint).json()["can_order"] is True
     assert anonymous_api("GET", f"{endpoint}/images/{images['procurement'][0]}").status_code == 200
     assert request_api("PATCH", f"/products/{ids['procurement']}/publication", json={
         "publication_status": "draft",
@@ -102,7 +105,9 @@ def test_public_detail_and_images_share_visibility_rules(catalog, request_api, a
     assert anonymous_api("GET", endpoint).status_code == 404
 
     endpoint = f"/shop/products/{ids['in_stock']}"
-    assert anonymous_api("GET", endpoint).json()["product"]["stock"] == 3
+    assert request_api("PATCH", f"/products/{ids['in_stock']}", json={"accepts_orders": True}).status_code == 200
+    detail = anonymous_api("GET", endpoint).json()
+    assert detail["product"]["stock"] == 3 and detail["can_order"] is False
     assert request_api("PATCH", f"/products/{ids['in_stock']}", json={"stock": 0}).status_code == 200
     assert anonymous_api("GET", endpoint).status_code == 404
     assert anonymous_api("GET", f"{endpoint}/images/{images['in_stock'][0]}").status_code == 404
