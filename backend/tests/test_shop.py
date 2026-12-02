@@ -73,6 +73,16 @@ def test_public_catalog_filters_and_paginates_visible_products(catalog, anonymou
 
     in_stock = anonymous_api("GET", endpoint, params={"fulfillment_type": "in_stock"}).json()["items"]
     assert [(product["id"], product["stock"]) for product in in_stock] == [(ids["in_stock"], 3)]
+    all_items = anonymous_api("GET", endpoint, params={"fulfillment_type": "all"}).json()
+    assert all_items["total"] == 3
+    assert [product["id"] for product in all_items["items"]] == [
+        ids["procurement"], ids["another"], ids["in_stock"],
+    ]
+    kitchen_items = anonymous_api("GET", endpoint, params={
+        "fulfillment_type": "all", "category_id": kitchen, "limit": 1, "offset": 1,
+    }).json()
+    assert kitchen_items["total"] == 2
+    assert [product["id"] for product in kitchen_items["items"]] == [ids["in_stock"]]
     matching = anonymous_api("GET", endpoint, params={"category_id": home}).json()
     assert [product["id"] for product in matching["items"]] == [ids["another"]]
     assert anonymous_api("GET", "/shop/categories").json() == [

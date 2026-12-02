@@ -1,7 +1,6 @@
 import asyncio
-import json
 import os
-from datetime import date, timedelta
+from datetime import date
 from decimal import Decimal
 from uuid import uuid4
 
@@ -15,23 +14,15 @@ from sqlalchemy.engine import make_url
 from sqlalchemy.orm import Session
 from sqlalchemy.schema import CreateSchema
 
-from backend.app.api.agent import get_provider
 from backend.app.config import Settings
 from backend.app.db import Base, build_engine, get_session
 from backend.app.main import app
-from backend.app.models import Account, AccountRole, Product
+from backend.app.models import Account, AccountRole, CustomerProfile, Product
 from backend.app.schemas.checkout import CheckoutCreate
-from backend.app.schemas.forecast import RestockPriorityRequest
-from backend.app.services import account_access as access, checkout, forecasting
-from backend.app.services.analytics import get_sales_growth, taipei_midnight
-from backend.app.services.anomalies import scan
-from backend.app.services.jobs import claim_job
-from backend.app.services.llm import AssistantReply
-from backend.app.services.reporting import build_snapshot
+from backend.app.services import account_access as access, checkout
 from backend.scripts.init_db import migration_config
 
 START = "2026-11-01T00:00:00Z"
-END = "2026-12-01T00:00:00Z"
 
 
 @pytest.fixture
@@ -95,25 +86,38 @@ def test_postgresql_checkout_and_idempotent_retry(postgres_connection):
         assert repeated.total == Decimal("25.90")
 
 
-class FakeLlmProvider:
-    def complete(self, messages, tools, *, timeout):
-        count = sum(message["role"] == "tool" for message in messages)
-        if count == 2:
-            return AssistantReply(content="建議補貨 16 件。")
-        name = "get_sales_summary" if count == 0 else "calculate_restock"
-        return AssistantReply.model_validate({
-            "tool_calls": [{
-                "type": "function",
-                "id": f"pg-call-{count}",
-                "function": {
-                    "name": name,
-                    "arguments": json.dumps({"start": START, "end": END}),
-                },
-            }],
-        })
+def test_postgresql_customer_registration_and_login(postgres_connection, monkeypatch):
+    def session_override():
+        with Session(postgres_connection, expire_on_commit=False, join_transaction_mode="create_savepoint") as session:
+            yield session
+
+    monkeypatch.setitem(app.dependency_overrides, get_session, session_override)
+    monkeypatch.setattr(app.state, "settings", Settings(), raising=False)
+    credentials = {"email": "buyer@example.test", "password": "a test buyer passphrase"}
+
+    async def exercise_api():
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="https://localhost") as client:
+            response = await client.post("/auth/customer/register", json=credentials | {
+                "name": "測試客戶", "national_id": "A100000000", "birth_date": "1990-01-02",
+            })
+            assert response.status_code == 201, response.json().get("detail")
+            account_id = response.json()["account"]["id"]
+            client.cookies.clear()
+            signed_in = await client.post("/auth/customer/login", json=credentials)
+            assert signed_in.status_code == 200
+            assert signed_in.json()["account"]["id"] == account_id
+            assert (await client.get("/auth/session")).json()["customer_registered"]
+            return account_id
+
+    account_id = asyncio.run(exercise_api())
+    with Session(postgres_connection, join_transaction_mode="create_savepoint") as session:
+        profile = session.get(CustomerProfile, account_id)
+        assert profile is not None
+        assert profile.email == credentials["email"]
+        assert profile.birth_date == date(1990, 1, 2)
 
 
-def test_postgresql_api_and_agent_persistence(postgres_connection, monkeypatch, tmp_path):
+def test_postgresql_product_and_order_api(postgres_connection, monkeypatch, tmp_path):
     def session_override():
         with Session(
             postgres_connection, expire_on_commit=False, join_transaction_mode="create_savepoint"
@@ -121,7 +125,6 @@ def test_postgresql_api_and_agent_persistence(postgres_connection, monkeypatch, 
             yield session
 
     monkeypatch.setitem(app.dependency_overrides, get_session, session_override)
-    monkeypatch.setitem(app.dependency_overrides, get_provider, FakeLlmProvider)
     monkeypatch.setattr(app.state, "settings", Settings(product_image_dir=tmp_path), raising=False)
     with Session(
         postgres_connection, expire_on_commit=False, join_transaction_mode="create_savepoint"
@@ -160,58 +163,7 @@ def test_postgresql_api_and_agent_persistence(postgres_connection, monkeypatch, 
             assert (matched_page.json()["total"], matched_page.json()["revenue"]) == (1, "306.90")
             assert matched_page.json()["items"] == []
             assert (await client.delete(f"/products/{product_id}")).status_code == 409
-
-            summary = await client.get("/sales/summary", params={"start": START, "end": END})
-            assert summary.json()["units_sold"] == 31
-            assert summary.json()["revenue"] == "306.90"
-
-            series = await client.get(
-                "/analytics/sales",
-                params={
-                    "start": "2026-11-01T00:00:00+08:00", "end": "2026-11-03T00:00:00+08:00",
-                    "product_id": product_id,
-                },
-            )
-            assert series.status_code == 200
-            assert [bucket["units_sold"] for bucket in series.json()["buckets"]] == [31, 0]
-            assert series.json()["revenue"] == "306.90"
-
-            requested = await client.post("/agent/runs", json={"message": "請計算補貨"})
-            assert requested.status_code == 201
-            run = requested.json()
-            assert run["status"] == "completed", run["error_message"]
-            sales, restock = run["tool_executions"]
-            assert sales["result"]["units_sold"] == 31
-            assert isinstance(sales["result"]["units_sold"], int)
-            assert restock["result"]["items"][0]["recommended_quantity"] == 16
-            assert isinstance(restock["result"]["items"][0]["recommended_quantity"], int)
-            assert (await client.get(f"/agent/runs/{run['id']}")).json() == run
-
-            forecast = await client.post("/forecasts", json={"product_id": product_id, "horizon": 7})
-            assert forecast.status_code == 201, forecast.text
-            assert forecast.json()["sku"] == "PG-TEST"
-            with Session(
-                postgres_connection, expire_on_commit=False, join_transaction_mode="create_savepoint"
-            ) as session:
-                period = date(2026, 11, 2)
-                assert claim_job(session, "anomalies", period) is not None
-                assert claim_job(session, "anomalies", period) is None
-                scan(session, period, taipei_midnight(period).replace(tzinfo=None))
-                session.commit()
-                snapshot = build_snapshot(session, date(2026, 10, 26))
-                assert snapshot.current.units_sold == 31
-                assert snapshot.current.revenue == Decimal("306.90")
-                start = taipei_midnight(date(2026, 11, 1))
-                assert get_sales_growth(
-                    session, start - timedelta(days=1), start, start + timedelta(days=1), 10, 0,
-                )["items"] == []
-                monkeypatch.setattr(forecasting, "taipei_today", lambda: date(2026, 11, 15))
-                ranked = forecasting.prioritize_restock(session, RestockPriorityRequest())
-                assert ranked.total == 1
-                assert ranked.items[0].recent_units == 31
-                assert ranked.items[0].recommended_quantity == 17
-                assert ranked.items[0].stockout_before_arrival
-            anomalies = await client.get("/anomalies", params={"kind": "low_stock"})
-            assert anomalies.json()["total"] == 1
+            for retired in ("/sales/summary", "/analytics/sales", "/agent/runs", "/forecasts", "/anomalies", "/reports"):
+                assert (await client.get(retired)).status_code == 404
 
     asyncio.run(exercise_api())

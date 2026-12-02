@@ -1,10 +1,12 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { api, formatTime } from '../api.js'
+import { LoadState, useResource } from '../components/DataState.jsx'
 import { formatOrderMoney, orderStatusNames } from '../orders.js'
 import { Pagination, usePage } from '../paging.jsx'
 
 const emptyFilters = { status: '', start: '', end: '', product_id: '' }
 const catalogOrder = new Intl.Collator('zh-TW', { numeric: true })
+const nextSellerStatus = { pending: 'procured', procured: 'shipped' }
 
 function customerLabel(id) {
   return id == null ? '無客戶關聯' : `#${id}`
@@ -40,45 +42,50 @@ function useOrderProducts() {
   return { ...state, retry: () => setVersion((value) => value + 1) }
 }
 
-function OrderDetail({ id, onClose }) {
-  const [state, setState] = useState({ loading: true })
+function OrderStatusCell({ order, updating, onUpdate }) {
+  const next = nextSellerStatus[order.status]
+  return (
+    <td>
+      <div className="order-status-actions">
+        <span className={`status ${order.status}`}>{orderStatusNames[order.status]}</span>
+        {next && (
+          <button type="button" className="text-button" disabled={updating !== null}
+            aria-label={`將訂單 #${order.id} 標記為${orderStatusNames[next]}`}
+            onClick={() => onUpdate(order.id, next)}>
+            {updating === order.id ? '更新中…' : `標記${orderStatusNames[next]}`}
+          </button>
+        )}
+      </div>
+    </td>
+  )
+}
+
+function CustomerDetails({ orderId, onClose }) {
+  const dialog = useRef(null)
+  const profile = useResource(`/orders/${orderId}/customer`)
 
   useEffect(() => {
-    const controller = new AbortController()
-    api(`/orders/${id}`, { signal: controller.signal })
-      .then((data) => { if (!controller.signal.aborted) setState({ data }) })
-      .catch((error) => { if (!controller.signal.aborted) setState({ error: error.message }) })
-
-    return () => controller.abort()
-  }, [id])
+    const element = dialog.current
+    if (element && !element.open) element.showModal()
+  }, [])
 
   return (
-    <section className="panel order-detail">
-      <div className="panel-heading"><h2>訂單 #{id} 明細</h2><button type="button" onClick={onClose}>關閉</button></div>
-      {state.loading && <p role="status">載入明細中…</p>}
-      {state.error && <p className="error" role="alert">{state.error}</p>}
-      {state.data && (
-        <>
-          <p className="order-result-stats">客戶帳號 {customerLabel(state.data.customer_id)}</p>
-          <div className="table-wrap">
-            <table aria-label="訂單明細">
-              <thead><tr><th>商品名稱</th><th>商品 ID</th><th>數量</th><th>成交單價</th></tr></thead>
-              <tbody>
-                {state.data.items.map((item) => (
-                  <tr key={item.id}>
-                    <td className="order-product-name">
-                      {item.product.name}
-                      <small className="muted">{item.product.sku}</small>
-                    </td>
-                    <td>{item.product_id}</td><td>{item.quantity}</td><td>{item.unit_price}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </>
-      )}
-    </section>
+    <dialog ref={dialog} className="panel customer-data-dialog" aria-labelledby="customer-data-title" onClose={onClose}>
+      <div className="panel-heading">
+        <h2 id="customer-data-title">客戶基本資料</h2>
+        <button type="button" onClick={() => dialog.current.close()}>關閉</button>
+      </div>
+      <div className="customer-data-body">
+        <LoadState {...profile} />
+        {profile.data && (
+          <dl className="customer-identity">
+            <div><dt>姓名</dt><dd>{profile.data.name}</dd></div>
+            <div><dt>身分證字號</dt><dd>{profile.data.national_id}</dd></div>
+            <div><dt>出生年月日</dt><dd><time dateTime={profile.data.birth_date}>{profile.data.birth_date}</time></dd></div>
+          </dl>
+        )}
+      </div>
+    </dialog>
   )
 }
 
@@ -86,10 +93,34 @@ export function OrdersPage() {
   const [inputs, setInputs] = useState(emptyFilters)
   const [filters, setFilters] = useState(emptyFilters)
   const [offset, setOffset] = useState(0)
-  const [selected, setSelected] = useState(null)
   const [filterError, setFilterError] = useState('')
+  const [customerOrderId, setCustomerOrderId] = useState(null)
+  const [updating, setUpdating] = useState(null)
+  const [updateError, setUpdateError] = useState('')
+  const [updateNotice, setUpdateNotice] = useState('')
+  const [version, setVersion] = useState(0)
   const products = useOrderProducts()
-  const { loading, data, error } = usePage('/orders', filters, offset)
+  const { loading, data, error } = usePage('/orders', filters, offset, version)
+
+  async function updateStatus(id, next) {
+    setUpdating(id)
+    setUpdateError('')
+    setUpdateNotice('')
+    try {
+      const updated = await api(`/orders/${id}/status`, { method: 'PATCH', body: { status: next } })
+      setUpdateNotice(`訂單 #${id} 已更新為「${orderStatusNames[updated.status]}」。`)
+      setVersion((current) => current + 1)
+    } catch (failure) {
+      if (failure.status === 409 || failure.status === 404) {
+        setUpdateError(`訂單 #${id} 已變更或不存在，請查看重新載入的列表。`)
+        setVersion((current) => current + 1)
+      } else {
+        setUpdateError(`訂單 #${id} 更新失敗。${failure.message}`)
+      }
+    } finally {
+      setUpdating(null)
+    }
+  }
 
   function applyFilters(event) {
     event.preventDefault()
@@ -100,7 +131,6 @@ export function OrdersPage() {
 
     setFilterError('')
     setOffset(0)
-    setSelected(null)
     setFilters({
       status: inputs.status,
       product_id: inputs.product_id,
@@ -113,7 +143,9 @@ export function OrdersPage() {
 
   return (
     <>
-      <header className="page-heading"><h1>訂單查詢</h1><p>依商品、狀態和日期篩選，日期使用台灣時間。</p></header>
+      <header className="page-heading">
+        <div><h1>訂單查詢</h1><p>日期篩選使用台灣時間。</p></div>
+      </header>
       <section className="panel data-panel">
         <form className="filter-form operation-filters" onSubmit={applyFilters}>
           <label>商品名稱
@@ -143,6 +175,8 @@ export function OrdersPage() {
         )}
         {loading && <p role="status">載入訂單中…</p>}
         {(filterError || error) && <p className="error" role="alert">{filterError || error}</p>}
+        {updateError && <p className="error" role="alert">{updateError}</p>}
+        {updateNotice && <p role="status">{updateNotice}</p>}
         <div className="order-result-stats" role="status">
           {data && (
             <>
@@ -155,12 +189,19 @@ export function OrdersPage() {
           <>
             <div className="table-wrap">
               <table aria-label="訂單列表">
-                <thead><tr><th>訂單編號</th><th>客戶帳號</th><th>訂單時間</th><th>狀態</th><th>商品</th><th>明細</th></tr></thead>
+                <thead><tr><th>訂單編號</th><th>客戶</th><th>訂單時間</th><th>狀態</th><th>商品</th></tr></thead>
                 <tbody>
                   {data.items.map((order) => (
                     <tr key={order.id}>
-                      <td>#{order.id}</td><td>{customerLabel(order.customer_id)}</td><td>{formatTime(order.ordered_at)}</td>
-                      <td><span className={`status ${order.status}`}>{orderStatusNames[order.status]}</span></td>
+                      <td>#{order.id}</td>
+                      <td>
+                        {order.customer_name ? (
+                          <button type="button" className="text-button customer-name"
+                            onClick={() => setCustomerOrderId(order.id)}>{order.customer_name}</button>
+                        ) : customerLabel(order.customer_id)}
+                      </td>
+                      <td>{formatTime(order.ordered_at)}</td>
+                      <OrderStatusCell order={order} updating={updating} onUpdate={updateStatus} />
                       <td className="order-product-name">
                         <ul className="order-products">
                           {order.items.map((item) => (
@@ -168,18 +209,17 @@ export function OrdersPage() {
                           ))}
                         </ul>
                       </td>
-                      <td><button type="button" className="text-button" onClick={() => setSelected(order.id)}>查看</button></td>
                     </tr>
                   ))}
-                  {data.items.length === 0 && <tr><td colSpan="6">沒有符合條件的訂單。</td></tr>}
+                  {data.items.length === 0 && <tr><td colSpan="5">沒有符合條件的訂單。</td></tr>}
                 </tbody>
               </table>
             </div>
-            <Pagination page={data} showTotal={false} onChange={(next) => { setOffset(next); setSelected(null) }} />
+            <Pagination page={data} showTotal={false} onChange={setOffset} />
           </>
         )}
       </section>
-      {selected !== null && <OrderDetail key={selected} id={selected} onClose={() => setSelected(null)} />}
+      {customerOrderId !== null && <CustomerDetails orderId={customerOrderId} onClose={() => setCustomerOrderId(null)} />}
     </>
   )
 }

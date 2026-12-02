@@ -10,10 +10,7 @@ from backend.app.models import Account, AccountRole, AccountSession, AdminGrantA
 from backend.app.services import account_access as access
 from backend.scripts import manage_accounts
 
-ADMIN_READ_ROUTES = (
-    "/products", "/product-categories", "/orders", "/sales/summary", "/agent/tools", "/dashboard/summary",
-    "/analytics/inventory", "/anomalies", "/forecasts", "/reports",
-)
+ADMIN_READ_ROUTES = ("/products", "/product-categories", "/orders")
 
 
 def test_existing_admin_routes_reject_anonymous_and_customer(api_database, anonymous_api):
@@ -45,7 +42,7 @@ def test_dev_login_is_local_explicit_and_single_use(api_database, anonymous_api,
         code = access.issue_dev_code(session, account)
     payload = {"code": code}
     assert anonymous_api("GET", "/auth/session").json() == {
-        "account": None, "csrf_token": None, "dev_login_enabled": False,
+        "account": None, "csrf_token": None, "dev_login_enabled": False, "customer_registered": False,
     }
     assert anonymous_api("POST", "/auth/dev-login", json=payload).status_code == 404
     monkeypatch.setenv("DEV_LOGIN_ENABLED", "true")

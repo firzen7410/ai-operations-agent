@@ -1,5 +1,5 @@
 from decimal import Decimal
-from typing import Annotated, Self
+from typing import Annotated, Literal, Self
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
@@ -49,6 +49,12 @@ class AdminOrderSummary(OrderSummary):
     customer_id: PositiveId | None
 
 
+class OrderStatusUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    status: Literal[OrderStatus.PROCURED, OrderStatus.SHIPPED]
+
+
 class OrderProductRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -71,6 +77,7 @@ class OrderItemRead(OrderItemSummary):
 
 
 class OrderListItem(AdminOrderSummary):
+    customer_name: str | None
     items: list[OrderItemSummary]
 
 

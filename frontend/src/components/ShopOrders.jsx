@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { formatTime } from '../api.js'
 import { formatOrderMoney, orderStatusNames } from '../orders.js'
 import { Pagination, usePage } from '../paging.jsx'
-import { AccountPrompt } from './AccountAccess.jsx'
+import { CustomerAccountPrompt } from './AccountAccess.jsx'
 import { LoadState, useResource } from './DataState.jsx'
 
 const emptyFilters = {}
@@ -48,7 +48,7 @@ function OrderDetail({ orderId }) {
 
   return (
     <>
-      <a className="shop-back" href="/shop/orders">← 回我的訂單</a>
+      <a className="shop-back" href="/shop/orders">返回我的訂單</a>
       {missing ? <h1 className="shop-empty">找不到這筆訂單</h1> : <LoadState {...order} />}
       {data && (
         <>
@@ -84,7 +84,7 @@ export function ShopOrders({ access, orderId }) {
     <div className="panel shop-checkout">
       <h1>我的訂單</h1>
       <p>請登入客戶帳號查看訂單。</p>
-      <AccountPrompt access={access} wrongRole="請登出並切換至客戶帳號。" />
+      <CustomerAccountPrompt access={access} />
     </div>
   )
 

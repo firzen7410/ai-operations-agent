@@ -13,9 +13,9 @@ class Base(DeclarativeBase):
 
 def build_engine(database_url: str) -> Engine:
     if make_url(database_url).get_backend_name() != "sqlite":
-        return create_engine(database_url)
+        return create_engine(database_url, hide_parameters=True)
 
-    engine = create_engine(database_url, connect_args={"autocommit": False})
+    engine = create_engine(database_url, connect_args={"autocommit": False}, hide_parameters=True)
 
     @event.listens_for(engine, "connect")
     def enable_foreign_keys(connection, _record) -> None:

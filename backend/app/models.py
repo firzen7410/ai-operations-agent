@@ -3,8 +3,9 @@ from decimal import Decimal
 from enum import StrEnum
 from uuid import UUID, uuid4
 
-from sqlalchemy import JSON, CheckConstraint, Enum, ForeignKey, Index, String, Text, UniqueConstraint, text
-from sqlalchemy.orm import Mapped, mapped_column, relationship
+from sqlalchemy import CheckConstraint, Enum, ForeignKey, Index, String, UniqueConstraint, case, text
+from sqlalchemy.ext.hybrid import hybrid_property
+from sqlalchemy.orm import Mapped, mapped_column, query_expression, relationship
 
 from backend.app.db import Base
 
@@ -26,6 +27,19 @@ class Account(Base):
 
     id: Mapped[int] = mapped_column(primary_key=True)
     role: Mapped[str] = mapped_column(String(8), server_default=AccountRole.CUSTOMER)
+    customer_profile: Mapped["CustomerProfile | None"] = relationship()
+
+
+class CustomerProfile(Base):
+    __tablename__ = "customer_profiles"
+    __table_args__ = (UniqueConstraint("email", name="uq_customer_profiles_email"),)
+
+    account_id: Mapped[int] = mapped_column(ForeignKey("accounts.id", ondelete="CASCADE"), primary_key=True)
+    email: Mapped[str] = mapped_column(String(254))
+    password_hash: Mapped[str] = mapped_column(String(128))
+    name: Mapped[str] = mapped_column(String(100))
+    national_id: Mapped[str] = mapped_column(String(10))
+    birth_date: Mapped[date]
 
 
 class AccountSession(Base):
@@ -73,6 +87,12 @@ class PublicationStatus(StrEnum):
     PUBLISHED = "published"
 
 
+class ListingStatus(StrEnum):
+    DRAFT = "draft"
+    PUBLISHED = "published"
+    UNPUBLISHED = "unpublished"
+
+
 class ProductCategory(Base):
     __tablename__ = "product_categories"
     __table_args__ = (UniqueConstraint("name", name="uq_product_categories_name"),)
@@ -108,12 +128,29 @@ class Product(Base):
     fulfillment_type: Mapped[str] = mapped_column(String(16), server_default=FulfillmentType.PROCUREMENT)
     accepts_orders: Mapped[bool] = mapped_column(server_default=text("false"))
     publication_status: Mapped[str] = mapped_column(String(9), server_default=PublicationStatus.DRAFT)
+    has_been_published: Mapped[bool] = mapped_column(server_default=text("false"))
+    cover_image_id: Mapped[UUID | None] = query_expression()
     created_at: Mapped[datetime] = mapped_column(default=utc_now)
     updated_at: Mapped[datetime] = mapped_column(default=utc_now, onupdate=utc_now)
 
     @property
     def price(self) -> Decimal:
         return Decimal(self.price_cents).scaleb(-2)
+
+    @hybrid_property
+    def listing_status(self) -> ListingStatus:
+        if self.publication_status == PublicationStatus.PUBLISHED:
+            return ListingStatus.PUBLISHED
+        return ListingStatus.UNPUBLISHED if self.has_been_published else ListingStatus.DRAFT
+
+    @listing_status.inplace.expression
+    @classmethod
+    def _listing_status_expression(cls):
+        return case(
+            (cls.publication_status == PublicationStatus.PUBLISHED, ListingStatus.PUBLISHED),
+            (cls.has_been_published, ListingStatus.UNPUBLISHED),
+            else_=ListingStatus.DRAFT,
+        )
 
 
 class ProductImage(Base):
@@ -130,6 +167,8 @@ class ProductImage(Base):
 
 class OrderStatus(StrEnum):
     PENDING = "pending"
+    PROCURED = "procured"
+    SHIPPED = "shipped"
     COMPLETED = "completed"
     CANCELLED = "cancelled"
 
@@ -155,9 +194,16 @@ class Order(Base):
         )
     )
     created_at: Mapped[datetime] = mapped_column(default=utc_now)
+    customer: Mapped[Account | None] = relationship()
     items: Mapped[list["OrderItem"]] = relationship(
         order_by="OrderItem.id", cascade="all, delete-orphan", passive_deletes=True
     )
+
+    @property
+    def customer_name(self) -> str | None:
+        if self.customer is None or self.customer.customer_profile is None:
+            return None
+        return self.customer.customer_profile.name
 
     @property
     def total(self) -> Decimal:
@@ -184,187 +230,3 @@ class OrderItem(Base):
     @property
     def unit_price(self) -> Decimal:
         return Decimal(self.unit_price_cents).scaleb(-2)
-
-
-class AgentRunStatus(StrEnum):
-    RUNNING = "running"
-    COMPLETED = "completed"
-    FAILED = "failed"
-
-
-class ToolExecutionStatus(StrEnum):
-    SUCCESS = "success"
-    FAILED = "failed"
-
-
-class AgentRun(Base):
-    __tablename__ = "agent_runs"
-    __table_args__ = (
-        CheckConstraint("status IN ('running', 'completed', 'failed')", name="ck_agent_runs_status"),
-        Index("ix_agent_runs_created_at", "created_at"),
-        Index("ix_agent_runs_provider_created_at", "provider", "created_at"),
-    )
-
-    id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
-    user_message: Mapped[str] = mapped_column(Text)
-    status: Mapped[str] = mapped_column(String(16), default=AgentRunStatus.RUNNING)
-    response: Mapped[str | None] = mapped_column(Text)
-    error_message: Mapped[str | None] = mapped_column(Text)
-    created_at: Mapped[datetime] = mapped_column(default=utc_now)
-    completed_at: Mapped[datetime | None]
-    provider: Mapped[str | None] = mapped_column(String(32))
-    model: Mapped[str | None] = mapped_column(String(128))
-    token_usage: Mapped[dict | None] = mapped_column(JSON(none_as_null=True))
-    tool_executions: Mapped[list["ToolExecution"]] = relationship(
-        order_by="ToolExecution.id", cascade="all, delete-orphan", passive_deletes=True
-    )
-
-
-class ToolExecution(Base):
-    __tablename__ = "tool_executions"
-    __table_args__ = (
-        CheckConstraint("status IN ('success', 'failed')", name="ck_tool_executions_status"),
-        Index("ix_tool_executions_tool_name_run_id", "tool_name", "run_id"),
-    )
-
-    id: Mapped[int] = mapped_column(primary_key=True)
-    run_id: Mapped[UUID] = mapped_column(
-        ForeignKey("agent_runs.id", ondelete="CASCADE"), index=True
-    )
-    tool_name: Mapped[str] = mapped_column(String(64))
-    arguments: Mapped[dict | None] = mapped_column(JSON(none_as_null=True))
-    result: Mapped[dict | None] = mapped_column(JSON(none_as_null=True))
-    status: Mapped[str] = mapped_column(String(16))
-    error_message: Mapped[str | None] = mapped_column(Text)
-    created_at: Mapped[datetime] = mapped_column(default=utc_now)
-    duration_ms: Mapped[int | None]
-
-
-class StockAdjustmentProposal(Base):
-    """Historical review data retained in the Alembic schema."""
-
-    __tablename__ = "stock_adjustment_proposals"
-    __table_args__ = (
-        CheckConstraint(
-            "status IN ('pending', 'applied', 'rejected', 'conflict')",
-            name="ck_stock_proposals_status",
-        ),
-        CheckConstraint(
-            "(status = 'pending' AND reviewed_at IS NULL) OR "
-            "(status <> 'pending' AND reviewed_at IS NOT NULL)",
-            name="ck_stock_proposals_reviewed_at",
-        ),
-        CheckConstraint("current_stock >= 0", name="ck_stock_proposals_current_nonnegative"),
-        CheckConstraint("target_stock >= 0", name="ck_stock_proposals_target_nonnegative"),
-        CheckConstraint("target_stock <> current_stock", name="ck_stock_proposals_changes_stock"),
-    )
-
-    id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
-    run_id: Mapped[UUID] = mapped_column(
-        ForeignKey("agent_runs.id", ondelete="CASCADE"), index=True
-    )
-    product_id: Mapped[int | None] = mapped_column(
-        ForeignKey("products.id", name="fk_stock_proposals_product_id", ondelete="SET NULL"),
-        index=True,
-    )
-    sku: Mapped[str] = mapped_column(String(64))
-    product_name: Mapped[str] = mapped_column(String(200))
-    current_stock: Mapped[int]
-    target_stock: Mapped[int]
-    status: Mapped[str] = mapped_column(String(16))
-    created_at: Mapped[datetime] = mapped_column(default=utc_now)
-    reviewed_at: Mapped[datetime | None]
-
-
-class BackgroundJob(Base):
-    __tablename__ = "background_jobs"
-    __table_args__ = (UniqueConstraint("kind", "period", name="uq_background_job_period"),)
-
-    id: Mapped[int] = mapped_column(primary_key=True)
-    kind: Mapped[str] = mapped_column(String(16))
-    period: Mapped[date]
-    status: Mapped[str] = mapped_column(String(16))
-    attempts: Mapped[int]
-    claim_token: Mapped[UUID | None]
-    lease_until: Mapped[datetime | None]
-    next_attempt_at: Mapped[datetime | None]
-    error_message: Mapped[str | None] = mapped_column(Text)
-    updated_at: Mapped[datetime]
-
-
-class AnomalyEvent(Base):
-    __tablename__ = "anomaly_events"
-    __table_args__ = (
-        Index(
-            "uq_anomaly_active_product_kind", "product_id", "kind", unique=True,
-            sqlite_where=text("resolved_at IS NULL"), postgresql_where=text("resolved_at IS NULL"),
-        ),
-        Index("ix_anomaly_events_status_detected_at", "status", "detected_at"),
-        Index("ix_anomaly_events_detected_at", "detected_at"),
-        CheckConstraint(
-            "status IN ('open', 'acknowledged', 'resolved')", name="ck_anomaly_events_status",
-        ),
-    )
-
-    id: Mapped[int] = mapped_column(primary_key=True)
-    product_id: Mapped[int | None] = mapped_column(
-        ForeignKey("products.id", ondelete="SET NULL", name="fk_anomaly_events_product_id"),
-    )
-    sku: Mapped[str] = mapped_column(String(64))
-    product_name: Mapped[str] = mapped_column(String(200))
-    kind: Mapped[str] = mapped_column(String(24))
-    severity: Mapped[str] = mapped_column(String(12))
-    status: Mapped[str] = mapped_column(String(16))
-    evidence: Mapped[dict] = mapped_column(JSON)
-    evidence_key: Mapped[str] = mapped_column(String(64))
-    rule: Mapped[str] = mapped_column(Text)
-    ai_summary: Mapped[str | None] = mapped_column(Text)
-    ai_status: Mapped[str] = mapped_column(String(16))
-    ai_attempts: Mapped[int]
-    detected_at: Mapped[datetime]
-    last_seen_on: Mapped[date]
-    resolved_at: Mapped[datetime | None]
-
-
-class ForecastRun(Base):
-    __tablename__ = "forecast_runs"
-    __table_args__ = (
-        Index("ix_forecast_runs_product_created_at", "product_id", "created_at"),
-        Index("ix_forecast_runs_created_at", "created_at"),
-    )
-
-    id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
-    product_id: Mapped[int | None] = mapped_column(
-        ForeignKey("products.id", ondelete="SET NULL", name="fk_forecast_runs_product_id"),
-    )
-    sku: Mapped[str] = mapped_column(String(64))
-    product_name: Mapped[str] = mapped_column(String(200))
-    horizon: Mapped[int]
-    forecast_start: Mapped[date]
-    created_at: Mapped[datetime] = mapped_column(default=utc_now)
-    result: Mapped[dict] = mapped_column(JSON)
-
-
-class WeeklyReport(Base):
-    __tablename__ = "weekly_reports"
-    __table_args__ = (
-        UniqueConstraint("report_type", "period_start", "period_end", name="uq_weekly_reports_period"),
-        Index("ix_weekly_reports_period_start", "period_start"),
-        CheckConstraint("period_start < period_end", name="ck_weekly_reports_period"),
-        CheckConstraint(
-            "status IN ('pending', 'completed', 'summary_failed')", name="ck_weekly_reports_status",
-        ),
-    )
-
-    id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
-    report_type: Mapped[str] = mapped_column(String(16), default="weekly")
-    period_start: Mapped[date]
-    period_end: Mapped[date]
-    status: Mapped[str] = mapped_column(String(16), default="pending")
-    metrics: Mapped[dict] = mapped_column(JSON)
-    ai_summary: Mapped[str | None] = mapped_column(Text)
-    provider: Mapped[str | None] = mapped_column(String(32))
-    model: Mapped[str | None] = mapped_column(String(128))
-    created_at: Mapped[datetime] = mapped_column(default=utc_now)
-    generated_at: Mapped[datetime | None]
-    error_message: Mapped[str | None] = mapped_column(Text)

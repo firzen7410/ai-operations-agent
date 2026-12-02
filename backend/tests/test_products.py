@@ -58,15 +58,34 @@ def test_product_search_and_pagination(request_api):
     page = request_api(
         "GET", "/products", params={"name": "fIlTeR", "stock_below": 10, "limit": 1, "offset": 1}
     ).json()
-    assert page == {"items": [second], "total": 2, "limit": 1, "offset": 1}
-    assert request_api("GET", "/products", params={"name": "%"}).json()["items"] == [first]
+    assert page == {"items": [second | {"cover_image_id": None}], "total": 2, "limit": 1, "offset": 1}
+    assert request_api("GET", "/products", params={"name": "%"}).json()["items"] == [first | {"cover_image_id": None}]
     assert request_api(
         "GET", "/products", params={"sku": "SKU-1", "min_stock": 5, "max_stock": 5}
-    ).json()["items"] == [first]
+    ).json()["items"] == [first | {"cover_image_id": None}]
     assert request_api("GET", "/products", params={"limit": 101}).status_code == 422
     assert request_api(
         "GET", "/products", params={"min_stock": 9, "max_stock": 5}
     ).status_code == 422
+
+
+def test_sale_price_fulfillment_and_order_filters_compose(request_api):
+    changes = {"name": "Filter", "fulfillment_type": "in_stock", "accepts_orders": False, "price": "10.10"}
+    target = create_product(request_api, **changes).json()
+    for index, changed in enumerate((
+        {"name": "Scale"}, {"price": "10.09"}, {"price": "10.11"},
+        {"fulfillment_type": "procurement"}, {"accepts_orders": True},
+    ), 2):
+        assert create_product(request_api, sku=f"SKU-{index}", **(changes | changed)).status_code == 201
+
+    filters = {
+        "name": "filt", "min_price": "10.10", "max_price": "10.10",
+        "fulfillment_type": "in_stock", "accepts_orders": "false", "listing_status": "draft",
+    }
+    result = request_api("GET", "/products", params=filters).json()
+    assert result["total"] == 1
+    assert [item["id"] for item in result["items"]] == [target["id"]]
+    assert request_api("GET", "/products", params=filters | {"min_price": "10.11"}).status_code == 422
 
 
 def test_admin_can_manage_categories_fulfillment_and_orders(request_api):

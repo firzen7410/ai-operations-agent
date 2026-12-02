@@ -1,87 +1,67 @@
-# Daigou-desk — Agent Instructions
+# AI Operations Agent — 開發指引
 
-## Project objective
-Build a portfolio-quality AI-powered e-commerce operations assistant. The system should answer operational questions using controlled, auditable tools backed by application data. Prioritize correctness, maintainability, security, and explainability over feature count.
+## 核心原則
 
-## Working principles
-- Inspect the existing repository, `pyproject.toml`, `poetry.lock`, documentation, and relevant tests before proposing changes. Do not assume a file or feature exists.
-- Preserve existing architecture and conventions unless there is a clear reason to change them.
-- Work incrementally. Implement one small, testable scope at a time; do not scaffold unrelated features or rewrite large parts of the project without approval.
-- For substantial or ambiguous work, first explain the plan, affected files, trade-offs, and acceptance criteria, and wait for approval before implementation.
-- Ask questions when requirements or business rules are unclear. State assumptions explicitly.
-- Do not silently install packages, alter dependency versions, run destructive commands, delete data, or change environment configuration.
-- Never claim tests passed unless they were actually run. Report commands and results accurately.
+- 優先考量程式的正確性、可維護性、安全性與可讀性。
+- 在進行修改前，先了解現有程式碼、專案架構及相關設定。
+- 不假設尚未確認的檔案、功能、依賴套件或商業邏輯存在。
+- 在符合使用者需求的前提下，自主選擇適當的技術、設計模式與實作方式。
+- 優先採用簡單、有效且易於維護的解決方案，避免過度設計。
 
-## Communication
-- Communicate with the developer in Traditional Chinese (繁體中文, Taiwan usage).
-- Keep code identifiers, file names, commit messages, and technical terminology in clear, conventional English.
-- Before coding, briefly state the goal and proposed approach. After coding, summarize changes, reasons, tests, and any remaining risks or follow-up work.
-- Explain nontrivial design choices so the developer can learn from and review the implementation.
+## 自主開發
 
-## Technology and environment
-- Python 3.12; manage Python dependencies with Poetry and the project-local `.venv`.
-- Use `poetry add` / `poetry add --group dev` for dependency changes, `poetry install` for installation, and `poetry run ...` for project commands.
-- Never use `pip install` directly into an arbitrary environment or create extra tool environments such as `.poetry-tool` without explicit approval.
-- Backend: FastAPI, Pydantic v2, SQLAlchemy 2.x, pytest. Prefer type annotations and clear module boundaries.
-- Frontend: React with Vite, when frontend work is in scope.
-- Database: follow the repository's current database configuration; SQLite may be used in early development, with PostgreSQL and Alembic introduced when planned. Do not switch databases unilaterally.
-- LLM integration: Gemini, behind a replaceable service interface. Do not couple domain logic directly to provider SDK calls.
-- Docker Compose is optional until the relevant phase requires it.
-- Inspect existing project scripts and configuration before choosing commands or paths.
+- 不需要扮演特定角色，可自行進行需求分析、規劃、設計、開發、測試及程式碼審查。
+- 根據任務的複雜程度，自行決定適當的開發流程。
+- 一般開發任務不需要事先提交實作計畫或等待核准。
+- 可自主決定程式結構、函式設計、資料處理方式及測試策略。
+- 若發現更好的實作方式，可以直接採用，但不得擅自改變使用者的需求。
+- 當需求涉及重大歧義、不可逆操作或超出原定範圍的變更時，先與使用者確認。
 
-## Architecture and code quality
-- Separate API routes, request/response schemas, business services, persistence, and external LLM integration.
-- Keep route handlers thin; business logic belongs in services or domain modules.
-- Use Pydantic schemas to validate API payloads and tool arguments. Use SQLAlchemy models for persistence.
-- Avoid unnecessary abstraction, generic frameworks, or premature optimization.
-- Prefer deterministic, independently testable business logic over LLM-generated calculations.
-- Add concise comments only where intent is not obvious. Do not introduce unrelated formatting or refactors.
-- Maintain consistent error handling and meaningful logs without leaking secrets or sensitive data.
+## 變更範圍
 
-## AI agent and tool-calling safety
-- Expose only explicitly registered, allowlisted tools. Never allow the LLM to execute arbitrary Python, shell commands, or SQL.
-- Validate all tool arguments with Pydantic before execution; enforce business constraints and reasonable limits.
-- Treat model outputs as untrusted input. The application, not the model, decides which operations are permitted.
-- Keep read-only tools separate from any future state-changing tools. Require explicit user confirmation for consequential or write operations.
-- Record agent runs and tool executions, including status, tool name, validated arguments where appropriate, execution outcome, timestamps, and sanitized errors. Avoid storing credentials or unnecessary sensitive data.
-- Prevent unbounded tool loops by enforcing execution limits and timeouts.
-- Keep inventory, sales summaries, and restock calculations grounded in database records; never invent business figures.
-- Planned example tools: `get_low_stock_products`, `get_sales_summary`, `calculate_restock`, and `export_report`. Implement only when their phase is approved.
+- 僅修改與使用者當前需求直接相關的部分。
+- 可以修改完成功能所必要的相關程式碼、測試、設定及文件。
+- 不得擅自新增使用者未要求的功能。
+- 不得修改與當前任務無關的功能、商業邏輯、使用者介面或系統架構。
+- 不得進行與當前任務無關的重構、重新命名或格式調整。
+- 若發現其他問題，應向使用者提出建議，而非直接修改。
+- 若完成需求必須涉及範圍外的變更，應先說明原因並取得使用者同意。
 
-## Data and migrations
-- Use database transactions for multi-step writes and maintain referential integrity.
-- Do not drop tables, reset databases, or overwrite user data without explicit approval.
-- When Alembic is introduced, create and review migrations rather than silently changing schemas.
-- Keep development seed data clearly separate from production-like data.
+## 專案文件
 
-## Testing and verification
-- Add or update focused pytest tests for new backend behavior and bug fixes.
-- Cover normal cases, validation failures, boundaries, and relevant error paths.
-- Mock external LLM calls and other network dependencies in automated tests; tests must not require paid API calls.
-- For tool calling, test allowlisting, invalid arguments, execution failures, and audit logging.
-- Run the smallest relevant test suite first; run broader checks when appropriate.
-- If tests cannot run, explain why and provide the exact command to verify later.
+- 根據任務需要，自行閱讀相關文件、原始碼及測試。
+- 不需要每次任務都閱讀所有專案文件。
+- 以現有程式碼、使用者最新需求及相關文件作為開發依據。
+- 若需求、文件與實際實作存在重要衝突，應向使用者說明。
+- 不強制建立需求規格、開發計畫、任務紀錄或架構決策文件。
+- 僅在有實際價值或使用者明確要求時建立新文件。
+- 若修改影響現有文件所描述的內容，應同步更新相關文件。
+- 若修改資料庫結構，必須同步更新對應的設計文件及資料表結構圖。
 
-## Security and configuration
-- Never hardcode or commit API keys, passwords, tokens, or connection strings.
-- Use environment variables and an ignored `.env` file for local secrets; provide `.env.example` with placeholders when needed.
-- Do not log secrets or expose raw internal exceptions in API responses.
-- Validate and constrain any export file paths, filters, and query parameters.
-- Avoid new external services or dependencies without explaining their purpose and obtaining approval.
+## 環境與安全
 
-## Git and scope control
-- Respect `.gitignore`; never commit `.venv`, `.poetry-tool`, `.poetry-cache`, `.env`, caches, generated reports, or local databases unless explicitly intended.
-- Keep changes narrowly scoped. Do not modify unrelated files.
-- Do not commit, push, force-push, reset, rebase, or delete branches unless explicitly requested.
-- Update `README.md` or relevant docs when setup steps, commands, architecture, or behavior change.
+- 使用專案現有的開發環境及設定。
+- 使用 Poetry 管理 Python 依賴套件及專案虛擬環境。
+- 使用 `poetry run` 執行 Python 專案相關指令。
+- 未經使用者同意，不得安裝套件、變更依賴版本或建立額外的虛擬環境。
+- 不得洩露、硬編碼、記錄或提交敏感資訊。
+- 未經使用者同意，不得執行破壞性指令、刪除資料或變更開發環境設定。
+- 不得繞過應用程式的權限驗證或 AI 工具呼叫的安全機制。
+- 未經使用者要求，不得執行 Git commit、push、reset、rebase 或刪除分支。
 
-## Definition of done
-A task is complete only when:
-1. The requested behavior is implemented without unrelated changes.
-2. Input validation, failure handling, and security implications have been considered.
-3. Relevant tests are added or updated and results are reported truthfully.
-4. Documentation is updated if behavior or setup changed.
-5. The developer receives a Traditional Chinese summary of modified files, key decisions, verification commands/results, and remaining limitations.
+## 測試與驗證
 
-## Initial development priority
-Start with a runnable, tested FastAPI backend and a clear project structure. Establish data models and basic APIs before integrating Gemini tool calling. Introduce the frontend, migrations, and deployment infrastructure incrementally, based on the approved project plan.
+- 根據修改內容，自行決定適當的測試與驗證方式。
+- 必要時新增或更新相關測試。
+- 儘可能執行與修改內容相關的測試，避免造成既有功能退化。
+- 不得宣稱未實際執行的測試已通過。
+- 如實回報測試結果、驗證限制及尚未解決的問題。
+
+## 溝通方式
+
+- 使用繁體中文（台灣用語）與使用者溝通。
+- 程式碼識別名稱、檔案名稱、Git commit message 及技術術語使用慣用英文。
+- 回覆應直接、清楚，避免不必要的流程說明。
+- 僅在重要技術決策、需求歧義或潛在風險需要使用者判斷時提出討論。
+- 完成任務後，簡要說明修改內容、測試結果及需要注意的事項。
+- 可提出額外的改善建議，但不得未經同意直接實作。

@@ -9,7 +9,7 @@ from backend.app.schemas.product import ProductCategoryRead
 
 
 class ShopProductFilters(Pagination):
-    fulfillment_type: FulfillmentType = FulfillmentType.PROCUREMENT
+    fulfillment_type: FulfillmentType | Literal["all"] = FulfillmentType.PROCUREMENT
     category_id: PositiveId | None = None
 
 

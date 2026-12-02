@@ -9,13 +9,10 @@ from sqlalchemy.orm import Session
 
 from backend.app.config import PROJECT_ROOT
 from backend.app.db import Base, build_engine
-from backend.app.models import (
-    AgentRun, Order, OrderItem, OrderStatus, Product, ProductCategory, StockAdjustmentProposal,
-    ToolExecution, utc_now,
-)
+from backend.app.models import Order, OrderItem, OrderStatus, Product, ProductCategory, utc_now
 from backend.scripts.init_db import CORE_TABLES, LegacySchemaError, initialize_database
 
-HEAD = "0012_shop_orders"
+HEAD = "0016_product_listing"
 RUN_ID = UUID("a0a872de-3046-4259-81a8-47ea6eec9701")
 PROPOSAL_ID = UUID("e49bafbc-e552-4bf3-90f8-92db78c371a6")
 
@@ -87,15 +84,8 @@ def test_adopt_legacy_database_and_preserve_data(migration_db, has_agent_tables)
         assert order.customer_id is None and order.checkout_key is None
         assert order.items[0].quantity == 3
         assert order.items[0].unit_price_cents == 990
-        run = session.get(AgentRun, RUN_ID)
-        if has_agent_tables:
-            assert run.response == "已查詢"
-            assert run.provider is None
-            assert run.tool_executions[0].result == {"total": 1}
-            assert run.tool_executions[0].duration_ms is None
-        else:
-            assert run is None
-            assert session.scalar(select(ToolExecution)) is None
+    assert "agent_runs" not in inspect(migration_db).get_table_names()
+    assert "tool_executions" not in inspect(migration_db).get_table_names()
 
 
 def insert_historical_run(session, message, status="running", response=None):
@@ -105,23 +95,6 @@ def insert_historical_run(session, message, status="running", response=None):
         .bindparams(bindparam("created_at", type_=DateTime())),
         {"id": RUN_ID.hex, "message": message, "status": status, "response": response, "created_at": utc_now()},
     )
-
-
-def test_upgrade_existing_revision_preserves_agent_history(migration_db):
-    config = Config(str(PROJECT_ROOT / "alembic.ini"))
-    command.upgrade(config, "0002_agent_audit")
-    with Session(migration_db) as session, session.begin():
-        insert_historical_run(session, "查庫存")
-
-    command.upgrade(config, "head")
-
-    assert "stock_adjustment_proposals" in inspect(migration_db).get_table_names()
-    with Session(migration_db) as session:
-        saved = session.get(AgentRun, RUN_ID)
-        assert saved.user_message == "查庫存"
-        assert session.scalars(
-            select(StockAdjustmentProposal).where(StockAdjustmentProposal.run_id == RUN_ID)
-        ).all() == []
 
 
 def test_review_migration_preserves_existing_pending_proposals(migration_db):
@@ -141,14 +114,19 @@ def test_review_migration_preserves_existing_pending_proposals(migration_db):
             {"id": PROPOSAL_ID.hex, "run_id": RUN_ID.hex, "created_at": utc_now()},
         )
 
-    command.upgrade(config, "head")
+    command.upgrade(config, "0004_stock_adjustment_review")
 
     with Session(migration_db) as session:
-        stored = session.get(StockAdjustmentProposal, PROPOSAL_ID)
-        assert stored.run_id == RUN_ID
+        proposals = Table("stock_adjustment_proposals", MetaData(), autoload_with=session.connection())
+        stored = session.execute(select(proposals)).one()
+        assert UUID(str(stored.run_id)) == RUN_ID
         assert stored.status == "pending"
         assert stored.reviewed_at is None
         assert (stored.current_stock, stored.target_stock) == (8, 30)
+
+    command.upgrade(config, "head")
+    assert set(inspect(migration_db).get_table_names()) == {*Base.metadata.tables, "alembic_version"}
+    with Session(migration_db) as session:
         assert session.get(Product, 1).stock == 8
 
 

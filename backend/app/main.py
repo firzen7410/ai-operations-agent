@@ -1,21 +1,14 @@
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
-import httpx
 from fastapi import APIRouter, Depends, FastAPI, Request, status
 from fastapi.responses import JSONResponse
 
-from backend.app.api.agent import router as agent_router
-from backend.app.api.analytics import router as analytics_router
-from backend.app.api.anomalies import router as anomalies_router
 from backend.app.api.auth import require_admin, router as auth_router
 from backend.app.api.checkout import router as checkout_router
-from backend.app.api.forecasts import router as forecasts_router
 from backend.app.api.orders import router as orders_router
 from backend.app.api.product_images import admin_router as product_images_router
 from backend.app.api.products import categories_router, router as products_router
-from backend.app.api.reports import router as reports_router
-from backend.app.api.sales import router as sales_router
 from backend.app.api.shop import router as shop_router
 from backend.app.config import Settings
 from backend.app.db import build_engine
@@ -30,9 +23,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     app.state.db_engine = engine
     app.state.settings = settings
     try:
-        with httpx.Client() as llm_client:
-            app.state.llm_client = llm_client
-            yield
+        yield
     finally:
         engine.dispose()
 
@@ -43,12 +34,6 @@ admin_router.include_router(products_router)
 admin_router.include_router(categories_router)
 admin_router.include_router(product_images_router)
 admin_router.include_router(orders_router)
-admin_router.include_router(sales_router)
-admin_router.include_router(agent_router)
-admin_router.include_router(analytics_router)
-admin_router.include_router(anomalies_router)
-admin_router.include_router(forecasts_router)
-admin_router.include_router(reports_router)
 app.include_router(admin_router)
 app.include_router(auth_router)
 app.include_router(shop_router)

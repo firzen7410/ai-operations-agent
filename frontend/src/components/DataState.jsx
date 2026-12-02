@@ -23,9 +23,9 @@ export function useResource(path) {
 }
 
 export function LoadState({ loading, error, retry }) {
-  if (loading) return <p className="dashboard-notice" role="status">載入中…</p>
+  if (loading) return <p className="data-notice" role="status">載入中…</p>
   if (error) return (
-    <div className="dashboard-notice">
+    <div className="data-notice">
       <p className="error" role="alert">{error}</p>
       {retry && <button type="button" onClick={retry}>重試</button>}
     </div>

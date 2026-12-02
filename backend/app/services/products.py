@@ -2,7 +2,7 @@ from pathlib import Path
 
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, with_expression
 
 from backend.app.models import Product, ProductCategory
 from backend.app.schemas.product import ProductCategoryCreate, ProductCreate, ProductFilters, ProductUpdate
@@ -29,9 +29,24 @@ def list_products(session: Session, filters: ProductFilters) -> tuple[list[Produ
         query = query.where(Product.stock <= filters.max_stock)
     if filters.stock_below is not None:
         query = query.where(Product.stock < filters.stock_below)
+    if filters.min_price is not None:
+        query = query.where(Product.price_cents >= int(filters.min_price * 100))
+    if filters.max_price is not None:
+        query = query.where(Product.price_cents <= int(filters.max_price * 100))
+    if filters.fulfillment_type is not None:
+        query = query.where(Product.fulfillment_type == filters.fulfillment_type)
+    if filters.accepts_orders is not None:
+        query = query.where(Product.accepts_orders == filters.accepts_orders)
+    if filters.listing_status is not None:
+        query = query.where(Product.listing_status == filters.listing_status)
 
     total = session.scalar(query.with_only_columns(func.count(), maintain_column_froms=True))
-    page = query.order_by(Product.id).offset(filters.offset).limit(filters.limit)
+    page = (
+        query.options(with_expression(Product.cover_image_id, publication.cover_image_id()))
+        .order_by(Product.id)
+        .offset(filters.offset)
+        .limit(filters.limit)
+    )
     return list(session.scalars(page)), total or 0
 
 

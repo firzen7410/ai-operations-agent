@@ -1,24 +1,37 @@
 import { useRef, useState } from 'react'
 import { api } from '../api.js'
 import { formatOrderMoney } from '../orders.js'
-import { AccountPrompt } from './AccountAccess.jsx'
+import { CustomerAccountPrompt } from './AccountAccess.jsx'
 
-function readAttempt(storageKey) {
+export function readAttempt(storageKey) {
   try {
     const saved = JSON.parse(sessionStorage.getItem(storageKey))
-    return saved?.key && saved?.item ? saved : null
+    return saved?.key && (saved.item || saved.items?.length) ? saved : null
   } catch {
     return null
   }
 }
 
-function saveAttempt(storageKey, attempt) {
+export function saveAttempt(storageKey, attempt) {
   try {
     if (attempt) sessionStorage.setItem(storageKey, JSON.stringify(attempt))
     else sessionStorage.removeItem(storageKey)
   } catch {
     // Keep the in-memory attempt when browser storage is disabled.
   }
+}
+
+export function postCheckout(key, items) {
+  return api('/shop/orders', {
+    method: 'POST',
+    headers: { 'Idempotency-Key': key },
+    body: { items },
+    signal: AbortSignal.timeout(15_000),
+  })
+}
+
+export function pendingProductCheckout(accountId, productId) {
+  return Boolean(readAttempt(`daigou.checkout.${accountId}.${productId}`)?.item)
 }
 
 function CheckoutForm({ product, canOrder, accountId }) {
@@ -51,12 +64,7 @@ function CheckoutForm({ product, canOrder, accountId }) {
         item: { product_id: product.id, quantity: units, expected_unit_price: price },
       }
       remember(pending)
-      const order = await api('/shop/orders', {
-        method: 'POST',
-        headers: { 'Idempotency-Key': pending.key },
-        body: { items: [pending.item] },
-        signal: AbortSignal.timeout(15_000),
-      })
+      const order = await postCheckout(pending.key, [pending.item])
       remember(null)
       setReceipt(order)
     } catch (failure) {
@@ -108,14 +116,14 @@ function CheckoutForm({ product, canOrder, accountId }) {
 
 export function ShopCheckout({ product, canOrder, access }) {
   const account = access.session?.account
-  if (account?.role === 'customer') {
+  if (account?.role === 'customer' && access.session.customer_registered) {
     return <CheckoutForm key={account.id} product={product} canOrder={canOrder} accountId={account.id} />
   }
   if (!canOrder) return <p>目前停止接單。</p>
   return (
     <section className="panel shop-checkout" aria-label="登入以繼續下單">
       <h2>登入以繼續下單</h2>
-      <AccountPrompt access={access} wrongRole="請登出並切換至客戶帳號下單。" />
+      <CustomerAccountPrompt access={access} />
     </section>
   )
 }

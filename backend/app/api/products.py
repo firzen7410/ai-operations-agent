@@ -7,7 +7,8 @@ from backend.app.db import DbSession
 from backend.app.models import Product, ProductCategory
 from backend.app.schemas.common import Page, PositiveId
 from backend.app.schemas.product import (
-    ProductAdminRead, ProductCategoryCreate, ProductCategoryRead, ProductCreate, ProductFilters, ProductUpdate,
+    ProductAdminListItem, ProductAdminRead, ProductCategoryCreate, ProductCategoryRead, ProductCreate,
+    ProductFilters, ProductUpdate,
 )
 from backend.app.services import products
 
@@ -20,10 +21,13 @@ def create_product(data: ProductCreate, session: DbSession) -> Product:
     return products.create_product(session, data)
 
 
-@router.get("", response_model=Page[ProductAdminRead])
-def list_products(filters: Annotated[ProductFilters, Query()], session: DbSession) -> Page[ProductAdminRead]:
+@router.get("", response_model=Page[ProductAdminListItem])
+def list_products(
+    filters: Annotated[ProductFilters, Query()], session: DbSession, response: Response,
+) -> Page[ProductAdminListItem]:
+    response.headers["Cache-Control"] = "no-store"
     items, total = products.list_products(session, filters)
-    return Page[ProductAdminRead](items=items, total=total, limit=filters.limit, offset=filters.offset)
+    return Page[ProductAdminListItem](items=items, total=total, limit=filters.limit, offset=filters.offset)
 
 
 @router.get("/{product_id}", response_model=ProductAdminRead)

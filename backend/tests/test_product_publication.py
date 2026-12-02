@@ -71,6 +71,36 @@ def test_invalid_and_oversize_uploads_are_rejected(request_api):
     assert request_api("GET", images).json() == []
 
 
+def test_seller_can_change_cover_and_filter_listing_states(request_api, anonymous_api):
+    product_id = create_draft(request_api)
+    path = f"/products/{product_id}"
+    image_path = f"{path}/images"
+    first = request_api("POST", image_path, content=png()).json()
+    second = request_api("POST", image_path, content=png("red")).json()
+
+    def list_for(status):
+        return request_api("GET", "/products", params={"listing_status": status}).json()["items"]
+
+    assert list_for("draft")[0]["cover_image_id"] == first["id"]
+    assert list_for("unpublished") == []
+    assert request_api("PATCH", f"{path}/publication", json={"publication_status": "published"}).status_code == 200
+    assert list_for("published")[0]["cover_image_id"] == first["id"]
+
+    cover = f"{image_path}/{second['id']}/cover"
+    assert anonymous_api("PATCH", cover).status_code == 401
+    assert request_api("PATCH", cover).status_code == 204
+    assert request_api("PATCH", cover).status_code == 204
+    assert [image["id"] for image in request_api("GET", image_path).json()] == [second["id"], first["id"]]
+    assert list_for("published")[0]["cover_image_id"] == second["id"]
+    assert anonymous_api("GET", f"/shop{path}").json()["product"]["cover_image_id"] == second["id"]
+
+    unlisted = request_api("PATCH", f"{path}/publication", json={"publication_status": "draft"}).json()
+    assert unlisted["listing_status"] == "unpublished"
+    assert list_for("unpublished")[0]["id"] == product_id
+    assert list_for("published") == [] and list_for("draft") == []
+    assert anonymous_api("GET", f"/shop{path}").status_code == 404
+
+
 def test_sold_out_public_image_and_product_deletion(request_api, anonymous_api, tmp_path):
     product_id = create_draft(request_api, fulfillment_type="in_stock", stock=0)
     path = f"/products/{product_id}"

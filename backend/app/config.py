@@ -1,7 +1,6 @@
 from pathlib import Path
-from typing import Literal
 
-from pydantic import Field, SecretStr, field_validator
+from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from sqlalchemy.engine import URL, make_url
 
@@ -21,9 +20,6 @@ class Settings(BaseSettings):
     product_image_dir: Path = PROJECT_ROOT / "product-images"
     session_cookie_secure: bool = True
     dev_login_enabled: bool = False
-    llm_provider: Literal["groq"] = "groq"
-    groq_api_key: SecretStr | None = None
-    groq_model: str = Field(default="openai/gpt-oss-20b", min_length=1, max_length=128)
 
     @field_validator("product_image_dir")
     @classmethod

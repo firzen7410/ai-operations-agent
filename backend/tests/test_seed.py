@@ -7,8 +7,6 @@ from sqlalchemy.orm import Session, selectinload
 
 from backend.app.db import Base, build_engine
 from backend.app.models import Order, Product
-from backend.app.schemas.sales import SalesFilters
-from backend.app.services.sales import get_sales_summary
 from backend.scripts.seed import seed_data
 
 
@@ -26,9 +24,6 @@ def snapshot(session: Session) -> tuple:
             )
             for order in orders
         ],
-        get_sales_summary(
-            session, SalesFilters(start="2026-10-19T00:00:00Z", end="2026-11-18T00:00:00Z")
-        ),
     )
 
 

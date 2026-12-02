@@ -75,6 +75,17 @@ def list_images(session: Session, product_id: int) -> list[ProductImage]:
     ))
 
 
+def cover_image_id():
+    return (
+        select(ProductImage.id)
+        .where(ProductImage.product_id == Product.id)
+        .order_by(ProductImage.sort_order)
+        .limit(1)
+        .correlate(Product)
+        .scalar_subquery()
+    )
+
+
 def remove_image_file(directory: Path, product_id: int, image_id: UUID) -> None:
     try:
         image_path(directory, product_id, image_id).unlink(missing_ok=True)
@@ -123,9 +134,31 @@ def set_publication(
     product = lock_product(session, product_id)
     if status == PublicationStatus.PUBLISHED:
         check_cover(directory, list_images(session, product_id))
+        product.has_been_published = True
+    elif product.publication_status == PublicationStatus.PUBLISHED:
+        product.has_been_published = True
     product.publication_status = status
     session.commit()
     return product
+
+
+def set_cover(session: Session, directory: Path, product_id: int, image_id: UUID) -> None:
+    lock_product(session, product_id)
+    images = list_images(session, product_id)
+    selected = next((image for image in images if image.id == image_id), None)
+    if selected is None:
+        raise NotFoundError("Product image not found")
+    check_cover(directory, [selected])
+    cover = images[0]
+    if selected.id != cover.id:
+        cover_position, selected_position = cover.sort_order, selected.sort_order
+        # Free both positions before swapping them under the product lock.
+        selected.sort_order = images[-1].sort_order + 1
+        session.flush()
+        cover.sort_order = selected_position
+        session.flush()
+        selected.sort_order = cover_position
+    session.commit()
 
 
 def delete_image(session: Session, directory: Path, product_id: int, image_id: UUID) -> None:

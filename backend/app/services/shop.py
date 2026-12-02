@@ -10,7 +10,7 @@ from backend.app.schemas.shop import (
     InStockProduct, ProcurementProduct, ShopProduct, ShopProductDetail, ShopProductFilters,
 )
 from backend.app.services.errors import NotFoundError
-from backend.app.services.product_publication import public_visibility
+from backend.app.services.product_publication import cover_image_id, public_visibility
 
 
 def public_product(
@@ -29,19 +29,14 @@ def public_product(
 
 
 def list_products(session: Session, filters: ShopProductFilters) -> Page[ShopProduct]:
-    conditions = (*public_visibility(), Product.fulfillment_type == filters.fulfillment_type)
+    conditions = public_visibility()
+    if filters.fulfillment_type != "all":
+        conditions += (Product.fulfillment_type == filters.fulfillment_type,)
     if filters.category_id is not None:
         conditions += (Product.category_id == filters.category_id,)
 
-    cover_id = (
-        select(ProductImage.id)
-        .where(ProductImage.product_id == Product.id)
-        .order_by(ProductImage.sort_order)
-        .limit(1)
-        .scalar_subquery()
-    )
     page = (
-        select(Product, ProductCategory, cover_id)
+        select(Product, ProductCategory, cover_image_id())
         .outerjoin(ProductCategory, Product.category_id == ProductCategory.id)
         .where(*conditions)
         .order_by(Product.id)

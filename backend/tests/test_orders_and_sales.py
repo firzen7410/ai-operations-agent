@@ -1,5 +1,3 @@
-import pytest
-
 START = "2026-11-01T00:00:00Z"
 END = "2026-12-01T00:00:00Z"
 
@@ -58,7 +56,7 @@ def test_bad_order_does_not_create_an_order(request_api):
     assert request_api("DELETE", f"/products/{product_id}").status_code == 204
 
 
-def test_order_pagination_and_sales_summary(request_api):
+def test_order_pagination_and_revenue(request_api):
     first = product(request_api, "A", "9.90")
     second = product(request_api, "B", "2.25")
     first_item = {"product_id": first, "quantity": 3}
@@ -81,23 +79,7 @@ def test_order_pagination_and_sales_summary(request_api):
     assert page["total"] == 2
     assert page["items"][0]["id"] == 1
 
-    summary = request_api("GET", "/sales/summary", params=params).json()
-    assert summary == {
-        "start": START, "end": END, "units_sold": 8, "revenue": "63.90",
-        "items": [
-            {"product_id": first, "sku": "A", "name": "A", "units_sold": 6, "revenue": "59.40"},
-            {"product_id": second, "sku": "B", "name": "B", "units_sold": 2, "revenue": "4.50"},
-        ],
-    }
-    filtered = request_api("GET", "/sales/summary", params=params | {"product_id": second}).json()
-    assert filtered["units_sold"] == 2
-    assert filtered["revenue"] == "4.50"
-    assert filtered["items"] == [summary["items"][1]]
-
-    empty = request_api("GET", "/sales/summary", params=params | {"product_id": 999}).json()
-    assert empty["units_sold"] == 0
-    assert empty["revenue"] == "0.00"
-    assert empty["items"] == []
+    assert page["revenue"] == "63.90"
 
 
 def test_order_product_search_preserves_all_items_and_counts_unique_orders(request_api):
@@ -161,9 +143,8 @@ def test_order_revenue_sums_complete_matching_orders_across_pages(request_api):
     assert request_api("GET", "/orders", params={"product_id": 0}).status_code == 422
 
 
-@pytest.mark.parametrize("endpoint", ["/orders", "/sales/summary"])
-def test_rejects_invalid_date_range(request_api, endpoint):
-    assert request_api("GET", endpoint, params={"start": END, "end": START}).status_code == 422
+def test_rejects_invalid_date_range(request_api):
+    assert request_api("GET", "/orders", params={"start": END, "end": START}).status_code == 422
     assert request_api(
-        "GET", endpoint, params={"start": "2026-11-01T00:00:00", "end": END}
+        "GET", "/orders", params={"start": "2026-11-01T00:00:00", "end": END}
     ).status_code == 422

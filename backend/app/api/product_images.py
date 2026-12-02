@@ -59,6 +59,11 @@ def delete_image(
     publication.delete_image(session, directory, product_id, image_id)
 
 
+@admin_router.patch("/{product_id}/images/{image_id}/cover", status_code=status.HTTP_204_NO_CONTENT)
+def set_cover(product_id: PositiveId, image_id: UUID, session: DbSession, directory: ImageDirectory) -> None:
+    publication.set_cover(session, directory, product_id, image_id)
+
+
 @admin_router.patch("/{product_id}/publication", response_model=ProductAdminRead)
 def set_publication(
     product_id: PositiveId, data: ProductPublicationUpdate, session: DbSession, directory: ImageDirectory,
