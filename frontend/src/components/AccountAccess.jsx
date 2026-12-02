@@ -177,7 +177,7 @@ export function AuthScreen({ title, busy, children }) {
         <h1 id="auth-title">{title}</h1>
         {children}
       </section>
-      <a className="auth-return" href="/">返回商城</a>
+      <a className="action-link" href="/">返回商城</a>
     </main>
   )
 }

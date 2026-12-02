@@ -48,7 +48,7 @@ function OrderDetail({ orderId }) {
 
   return (
     <>
-      <a className="shop-back" href="/shop/orders">返回我的訂單</a>
+      <a className="action-link shop-back" href="/shop/orders">返回我的訂單</a>
       {missing ? <h1 className="shop-empty">找不到這筆訂單</h1> : <LoadState {...order} />}
       {data && (
         <>

@@ -96,8 +96,10 @@ function CartCheckout({ cart, accountId }) {
       {receipt && (
         <section className="panel shop-checkout" aria-label="下單結果">
           <p role="status">訂單 #{receipt.id} 已建立，總額 $ {formatOrderMoney(receipt.total)}。</p>
-          <a href={`/shop/orders/${receipt.id}`}>查看訂單</a>
-          <a href="/#catalog">繼續逛商城</a>
+          <div className="button-row">
+            <a className="action-link" href={`/shop/orders/${receipt.id}`}>查看訂單</a>
+            <a className="action-link" href="/#catalog">繼續逛商城</a>
+          </div>
         </section>
       )}
       {items.length > 0 ? (
@@ -115,7 +117,7 @@ function CartCheckout({ cart, accountId }) {
 }
 
 function EmptyCart() {
-  return <div className="shop-empty"><p>購物車目前沒有商品。</p><a href="/#catalog">瀏覽商品</a></div>
+  return <div className="shop-empty"><p>購物車目前沒有商品。</p><a className="action-link" href="/#catalog">瀏覽商品</a></div>
 }
 
 export function ShopCart({ access, cart }) {

@@ -90,7 +90,7 @@ function CheckoutForm({ product, canOrder, accountId }) {
   if (receipt) return (
     <section className="panel shop-checkout" aria-label="下單結果">
       <p role="status">訂單 #{receipt.id} 已建立，總額 {formatOrderMoney(receipt.total)}。</p>
-      <a href={`/shop/orders/${receipt.id}`}>查看訂單</a>
+      <a className="action-link" href={`/shop/orders/${receipt.id}`}>查看訂單</a>
     </section>
   )
 

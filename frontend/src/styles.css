@@ -60,6 +60,23 @@ button:disabled { opacity: .55; cursor: not-allowed; }
 .primary { background: var(--primary-fill); border-color: var(--primary-fill); color: var(--primary-ink); }
 .primary:hover:not(:disabled) { background: var(--primary-hover); border-color: var(--primary-hover); }
 .text-button { color: var(--link); border-color: transparent; background: transparent; padding-inline: .65rem; }
+.action-link {
+  display: inline-flex;
+  width: fit-content;
+  max-width: 100%;
+  min-height: 44px;
+  align-items: center;
+  justify-content: center;
+  padding: 8px 16px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--panel);
+  color: var(--ink);
+  font-weight: 650;
+  text-align: center;
+  text-decoration: none;
+}
+.action-link:hover { border-color: var(--field-border); background: var(--soft); }
 .danger, .error { color: var(--error); }
 
 .shop, .seller-layout { display: flow-root; min-height: 100svh; }
@@ -253,9 +270,8 @@ tbody tr:last-child td { border-bottom: 0; }
 .auth-card form { display: grid; gap: 15px; }
 .auth-card form .primary { min-height: 48px; margin-top: 3px; }
 .auth-card > .text-button { justify-self: center; }
-.auth-card p, .auth-return { color: var(--muted); }
+.auth-card p { color: var(--muted); }
 .auth-card p.error { color: var(--error); }
-.auth-return { display: inline-flex; min-height: 44px; align-items: center; }
 
 @media (max-width: 800px) {
   .filter-form { grid-template-columns: repeat(2, minmax(0, 1fr)); }

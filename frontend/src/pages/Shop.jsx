@@ -111,7 +111,7 @@ function BrowseProducts({ browse }) {
           {products.data.items.length === 0 ? (
             <div className="shop-empty">
               <p>{unfiltered ? '目前尚未上架商品。' : '目前沒有符合條件的商品。'}</p>
-              {!unfiltered && <a href="/#catalog">瀏覽全部商品</a>}
+              {!unfiltered && <a className="action-link" href="/#catalog">瀏覽全部商品</a>}
             </div>
           ) : (
             <ul className="product-grid" aria-label="商品列表">
@@ -137,7 +137,7 @@ function ProductDetail({ productId, browse, access, cart, cartAccountId }) {
 
   return (
     <>
-      <a className="shop-back" href={catalogPath(browse)}>回商品列表</a>
+      <a className="action-link shop-back" href={catalogPath(browse)}>回商品列表</a>
       {notFound ? <h1 className="shop-empty">找不到這個商品</h1> : <LoadState {...details} />}
       {details.data && (
         <article className="shop-detail">
@@ -251,7 +251,7 @@ function ShopContent({ route, access, cartAccountId }) {
         {!home && !orderPage && !productMatch && !cartPage && (
           <div className="shop-empty">
             <h1>找不到這個頁面</h1>
-            <a href="/">返回商城</a>
+            <a className="action-link" href="/">返回商城</a>
           </div>
         )}
       </main>

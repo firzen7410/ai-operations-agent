@@ -220,7 +220,7 @@ function ProductFilters({ filters }) {
         </label>
         <div className="button-row admin-filter-actions">
           <button className="primary">搜尋</button>
-          <a href={catalogHref({ listing_status: filters.listing_status })}>清除篩選</a>
+          <a className="action-link" href={catalogHref({ listing_status: filters.listing_status })}>清除篩選</a>
         </div>
       </form>
       {filters.sku && <p className="muted admin-filter-note">SKU {filters.sku}</p>}
@@ -312,7 +312,7 @@ export function ProductManagementDetail({ productId }) {
   return (
     <div className="admin-products">
       <header className="page-heading admin-product-detail-heading">
-        <a href={catalogHref(filters, offset)}>返回商品列表</a>
+        <a className="action-link" href={catalogHref(filters, offset)}>返回商品列表</a>
         <h1>{product?.name ?? (productId ? '商品資料' : '新增商品')}</h1>
       </header>
       <LoadState {...productResource} />

@@ -47,13 +47,11 @@
 .admin-price-filter legend { margin: 0 0 5px; padding: 0; color: var(--ink); font-size: .87rem; font-weight: 650; }
 .admin-price-filter div { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 5px; }
 .admin-product-filters input, .admin-product-filters select { min-height: 44px; font-size: 1rem; }
-.admin-filter-actions a { display: inline-flex; min-height: 44px; align-items: center; padding: 0 5px; white-space: nowrap; }
-.admin-filter-actions button { min-height: 44px; }
+.admin-filter-actions .action-link { white-space: nowrap; }
 .admin-filter-note { margin: 0 20px 16px; }
 .admin-product-empty { padding: 40px 16px; color: var(--muted); text-align: center; }
 
 .admin-product-detail-heading { display: grid; gap: 10px; align-items: start; }
-.admin-product-detail-heading a { display: inline-flex; align-items: center; justify-self: start; min-height: 44px; }
 .admin-product-detail-heading h1 { overflow-wrap: anywhere; }
 .admin-product-detail-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: clamp(16px, 2.5vw, 28px); align-items: start; }
 .admin-product-create { max-width: 740px; }

@@ -117,8 +117,8 @@
   color: var(--muted);
   text-align: center;
 }
-.shop-empty a, .shop-back { display: inline-flex; min-height: 44px; align-items: center; }
-.shop-back { width: fit-content; margin-bottom: 12px; }
+.shop-empty .action-link { margin-top: 12px; }
+.shop-back { margin-bottom: 12px; }
 .shop-detail { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, .95fr); gap: clamp(18px, 4vw, 46px); align-items: start; }
 .shop-cover, .shop-gallery-more li { overflow: hidden; background: var(--soft); }
 .shop-cover { aspect-ratio: 1.18; border: 1px solid var(--line); border-radius: var(--panel-radius); }
